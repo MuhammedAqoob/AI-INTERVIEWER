@@ -123,7 +123,9 @@ describe('dynamic AI provider priority', () => {
     zai.generateStructuredResponse.mockImplementation(() => new Promise(() => {}));
     await expect(ai.generateStructuredResponse({})).rejects.toMatchObject({ statusCode: 503 });
     expect(cohere.generateStructuredResponse).toHaveBeenCalledTimes(1);
-    expect(groq.generateStructuredResponse).toHaveBeenCalledTimes(1);
-    expect(zai.generateStructuredResponse.mock.calls.length).toBeLessThanOrEqual(1);
+    // Budget is 20ms total / 12ms per attempt: groq may or may not start depending on timer scheduling,
+    // but providers must never be called after the global deadline is exhausted.
+    expect(groq.generateStructuredResponse.mock.calls.length).toBeLessThanOrEqual(1);
+    expect(zai.generateStructuredResponse).not.toHaveBeenCalled();
   });
 });

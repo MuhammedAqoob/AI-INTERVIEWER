@@ -14,6 +14,7 @@ async function getLeaderboard(limit = 10) {
   // served as a "top 50". A performance update invalidates the whole
   // 'leaderboard:global:*' family via delByPattern.
   const CACHE_KEY = `leaderboard:global:${limit}`;
+  const minSamples = Math.max(0, Number.parseInt(process.env.LEADERBOARD_MIN_SAMPLES, 10) || 0);
 
   // Try cache first – log only in development.
   const cached = await getJSON(CACHE_KEY);
@@ -26,7 +27,7 @@ async function getLeaderboard(limit = 10) {
   const rows = await prisma.userPerformanceAggregate.findMany({ include: { user: { select: { username: true } } } });
   const result = rows
     .map((row) => ({ userId: row.userId, username: row.user.username, ...performanceService.snapshot(row) }))
-    .filter((row) => row.criteriaCovered > 0)
+    .filter((row) => row.criteriaCovered > 0 && row.totalAnswers >= minSamples)
     .sort((a, b) => b.averageScore - a.averageScore || b.criteriaCovered - a.criteriaCovered || b.totalAnswers - a.totalAnswers || a.username.localeCompare(b.username))
     .slice(0, limit)
     .map((row, index) => ({ ...row, rank: index + 1 }));

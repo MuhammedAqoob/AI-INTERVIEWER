@@ -9,7 +9,7 @@ const { randomUUID } = require('crypto');
 
 const processing = new Set();
 const DAY_LIMIT = 5;
-const MAX_SESSIONS = 15;
+const MAX_SESSIONS = Number.parseInt(process.env.MAX_SESSIONS_PER_USER, 10) || 15;
 const answerClaimTtl = () => Number.parseInt(process.env.ANSWER_CLAIM_TTL_MS, 10) || 90000;
 
 function today() { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); }

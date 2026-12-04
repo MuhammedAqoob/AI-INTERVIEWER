@@ -1,6 +1,8 @@
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || '/api';
 
-const REQUEST_TIMEOUT_MS = 30000;
+// Must be higher than server AI_OPERATION_TIMEOUT_MS (default 30s) so the server
+// can finish provider fallback and respond before the browser aborts.
+const REQUEST_TIMEOUT_MS = 35000;
 
 export class ApiError extends Error {
   constructor(message, status = 0) {

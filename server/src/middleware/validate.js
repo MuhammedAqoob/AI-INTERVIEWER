@@ -3,6 +3,12 @@ const { BRANCH_VALUES } = require('../constants/branches');
 const { INTERVIEW_TYPE_VALUES, BRANCH_REQUIRED_TYPES } = require('../constants/interviewTypes');
 const { DIFFICULTY_VALUES } = require('../constants/difficulty');
 
+const QUESTION_LIMITS = (process.env.MAX_TURNS_PER_SESSION || '5,10,20')
+  .split(',')
+  .map((value) => Number.parseInt(value.trim(), 10))
+  .filter((value) => Number.isFinite(value) && value > 0);
+const ALLOWED_QUESTION_LIMITS = QUESTION_LIMITS.length ? QUESTION_LIMITS : [5, 10, 20];
+
 function handleValidationErrors(req, res, next) {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
@@ -68,7 +74,7 @@ const startInterviewValidation = [
     .optional()
     .isIn(DIFFICULTY_VALUES)
     .withMessage(`Difficulty must be one of: ${DIFFICULTY_VALUES.join(', ')}`),
-  body('questionLimit').isIn([5, 10, 20]).withMessage('Question limit must be 5, 10, or 20'),
+  body('questionLimit').isIn(ALLOWED_QUESTION_LIMITS).withMessage(`Question limit must be one of: ${ALLOWED_QUESTION_LIMITS.join(', ')}`),
   handleValidationErrors,
 ];
 
@@ -88,7 +94,7 @@ const answerValidation = [
 ];
 
 const startResumeInterviewValidation = [
-  body('questionLimit').isIn([5, 10, 20]).withMessage('Question limit must be 5, 10, or 20'),
+  body('questionLimit').isIn(ALLOWED_QUESTION_LIMITS).withMessage(`Question limit must be one of: ${ALLOWED_QUESTION_LIMITS.join(', ')}`),
   body('difficulty')
     .optional()
     .isIn(DIFFICULTY_VALUES)

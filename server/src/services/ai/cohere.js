@@ -51,10 +51,15 @@ function attachStatus(error, status) {
   return error;
 }
 
-async function callCohere(systemPrompt, userPrompt, timeoutMs, { jsonMode }) {
+async function callCohere(systemPrompt, userPrompt, timeoutMs, { jsonMode, signal }) {
   const cohere = getClient();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const onAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) controller.abort();
+    else signal.addEventListener('abort', onAbort, { once: true });
+  }
   try {
     const response = await cohere.chat(
       {
@@ -80,25 +85,26 @@ async function callCohere(systemPrompt, userPrompt, timeoutMs, { jsonMode }) {
     // responses. Normalize so the common execution policy in
     // `../ai/index.js` can route on `error.status` like the other providers.
     const status = error?.statusCode ?? error?.status ?? error?.response?.status;
-    if (error?.name === 'CohereTimeoutError' || error?.code === 'ABORT_ERR') {
+    if (error?.name === 'CohereTimeoutError' || error?.code === 'ABORT_ERR' || controller.signal.aborted) {
       throw attachStatus(new Error(`Cohere request aborted: ${error.message}`), 408);
     }
     throw attachStatus(new Error(`Cohere request failed (${status || 'unknown'}): ${error?.message || 'unknown error'}`), status);
   } finally {
     clearTimeout(timeout);
+    if (signal) signal.removeEventListener('abort', onAbort);
   }
 }
 
 async function generateInterviewTurn(params) {
   const prompts = promptBuilder.buildInterviewTurnPrompt({ ...params });
   const timeoutMs = effectiveTimeoutMs(params);
-  const raw = await callCohere(prompts.systemPrompt, prompts.userPrompt, timeoutMs, { jsonMode: true });
+  const raw = await callCohere(prompts.systemPrompt, prompts.userPrompt, timeoutMs, { jsonMode: true, signal: params._signal });
   const jsonStr = extractJsonFromResponse(raw);
   const parsed = JSON.parse(jsonStr);
   return normalizeInterviewResponse(parsed);
 }
 
-async function generateFirstQuestion({ branch, interviewType, difficulty, resumeSummary, _timeoutMs }) {
+async function generateFirstQuestion({ branch, interviewType, difficulty, resumeSummary, _timeoutMs, _signal }) {
   const prompts = promptBuilder.buildFirstQuestionPrompt({
     branch,
     interviewType,
@@ -106,7 +112,7 @@ async function generateFirstQuestion({ branch, interviewType, difficulty, resume
     resumeSummary,
   });
   const timeoutMs = effectiveTimeoutMs({ _timeoutMs });
-  const raw = await callCohere(prompts.systemPrompt, prompts.userPrompt, timeoutMs, { jsonMode: true });
+  const raw = await callCohere(prompts.systemPrompt, prompts.userPrompt, timeoutMs, { jsonMode: true, signal: _signal });
   const jsonStr = extractJsonFromResponse(raw);
   const parsed = JSON.parse(jsonStr);
 
@@ -116,9 +122,9 @@ async function generateFirstQuestion({ branch, interviewType, difficulty, resume
   };
 }
 
-async function generateStructuredResponse({ systemPrompt, userPrompt, _timeoutMs }) {
+async function generateStructuredResponse({ systemPrompt, userPrompt, _timeoutMs, _signal }) {
   const timeoutMs = effectiveTimeoutMs({ _timeoutMs });
-  const raw = await callCohere(systemPrompt, userPrompt, timeoutMs, { jsonMode: true });
+  const raw = await callCohere(systemPrompt, userPrompt, timeoutMs, { jsonMode: true, signal: _signal });
   const jsonStr = extractJsonFromResponse(raw);
   return JSON.parse(jsonStr);
 }

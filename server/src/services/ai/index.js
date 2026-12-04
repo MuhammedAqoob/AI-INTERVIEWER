@@ -17,8 +17,30 @@ const numberSetting = (name, fallback) => {
 const log = (...args) => { if (process.env.NODE_ENV !== 'production') console.log('[AI]', ...args); };
 const operationTimeout = () => numberSetting('AI_OPERATION_TIMEOUT_MS', 30000);
 const requestTimeout = () => numberSetting('AI_REQUEST_TIMEOUT', 12000);
-const circuitCooldown = () => numberSetting('AI_CIRCUIT_COOLDOWN_MS', 15000);
+const circuitCooldown = () => numberSetting('AI_CIRCUIT_COOLDOWN_MS', 20000);
 const providerLimit = (name) => numberSetting(`AI_${name.toUpperCase()}_CONCURRENCY`, 4);
+const retryCount = () => Math.min(numberSetting('AI_RETRY_COUNT', 1), 2);
+
+function classifyError(error) {
+  if (error?.code === 'AI_PROVIDER_SATURATED') return { kind: 'saturated', retryable: false, penalize: false };
+  if (error?.code === 'AI_OPERATION_TIMEOUT') return { kind: 'timeout', retryable: false, penalize: true };
+  if (error?.code === 'AI_PROVIDER_TIMEOUT') return { kind: 'timeout', retryable: false, penalize: true };
+  const status = Number(error?.status || error?.statusCode || error?.response?.status);
+  if (status === 429) return { kind: 'rate_limited', retryable: false, penalize: true, cooldownMs: Math.max(circuitCooldown(), 30000) };
+  if (status === 401 || status === 403) return { kind: 'auth', retryable: false, penalize: true, cooldownMs: Math.max(circuitCooldown(), 60000) };
+  if (status === 400) return { kind: 'bad_request', retryable: false, penalize: true };
+  if (status === 408) return { kind: 'timeout', retryable: true, penalize: true };
+  if (status >= 500 && status <= 599) return { kind: 'server', retryable: true, penalize: true };
+  if (error?.name === 'AbortError') return { kind: 'timeout', retryable: false, penalize: true };
+  if (error instanceof SyntaxError) return { kind: 'bad_output', retryable: true, penalize: true };
+  const message = String(error?.message || '').toLowerCase();
+  if (message.includes('timeout') || message.includes('timed out')) return { kind: 'timeout', retryable: true, penalize: true };
+  if (message.includes('fetch failed') || message.includes('network') || message.includes('econnreset') || message.includes('etimedout') || message.includes('enotfound') || message.includes('socket') || message.includes('connection')) {
+    return { kind: 'transient', retryable: true, penalize: true };
+  }
+  // Unknown provider failures are treated as unhealthy but not retried by default.
+  return { kind: 'unknown', retryable: false, penalize: true };
+}
 
 function stateFor(name) {
   if (!providerState.has(name)) providerState.set(name, { active: 0, failures: 0, openUntil: 0 });
@@ -52,12 +74,14 @@ function recordSuccess(name) {
   moveToFront(name);
   log(`${name} is current primary`);
 }
-function recordFailure(name, error) {
+function recordFailure(name, error, decision = classifyError(error)) {
+  if (decision.penalize === false) return;
   const state = stateFor(name);
   state.failures += 1;
-  state.openUntil = Date.now() + circuitCooldown();
+  const cooldownMs = decision.cooldownMs ?? circuitCooldown();
+  state.openUntil = Date.now() + cooldownMs;
   moveToBack(name);
-  log(`${name} failed and was locked for ${circuitCooldown()}ms; priority is now ${priority.join(' -> ')}`, error?.message || 'unknown error');
+  log(`${name} failed (${decision.kind}) and was locked for ${cooldownMs}ms; priority is now ${priority.join(' -> ')}`, error?.message || 'unknown error');
 }
 function liveAiUnavailable(error) {
   const reason = error?.message ? ` Diagnostic: ${error.message}` : '';
@@ -74,22 +98,7 @@ function acquireSlot(name) {
   if (state.active >= providerLimit(name)) throw saturatedError(name);
   state.active += 1;
 }
-async function awaitAttempt(promise, timeoutMs) {
-  let timer;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise((_, reject) => {
-        timer = setTimeout(() => {
-          const error = new Error('AI provider attempt timed out');
-          error.status = 408;
-          error.code = 'AI_PROVIDER_TIMEOUT';
-          reject(error);
-        }, timeoutMs);
-      }),
-    ]);
-  } finally { clearTimeout(timer); }
-}
+async function sleep(ms) { await new Promise((resolve) => setTimeout(resolve, ms)); }
 
 async function invokeProvider(name, method, params, deadline) {
   const provider = PROVIDERS[name];
@@ -97,10 +106,28 @@ async function invokeProvider(name, method, params, deadline) {
   const effectiveTimeout = Math.min(requestTimeout(), remaining(deadline));
   if (effectiveTimeout <= 0) throw timeoutError();
   acquireSlot(name);
+  // Abort the underlying provider request when the local budget ends, so we
+  // don't keep work running after moving to the next provider.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), effectiveTimeout);
+  const abortPromise = new Promise((_, reject) => {
+    controller.signal.addEventListener('abort', () => {
+      const abortError = new Error('AI provider attempt timed out');
+      abortError.status = 408;
+      abortError.code = 'AI_PROVIDER_TIMEOUT';
+      reject(abortError);
+    }, { once: true });
+  });
   try {
     log(`provider selected: ${name} (${effectiveTimeout}ms budget)`);
-    return await awaitAttempt(provider[method]({ ...params, _timeoutMs: effectiveTimeout }), effectiveTimeout);
-  } finally { releaseSlot(name); }
+    const callPromise = Promise.resolve(provider[method]({ ...params, _timeoutMs: effectiveTimeout, _signal: controller.signal }));
+    // Prevent late unhandled rejections if we already moved on after timeout.
+    callPromise.catch(() => undefined);
+    return await Promise.race([callPromise, abortPromise]);
+  } finally {
+    clearTimeout(timer);
+    releaseSlot(name);
+  }
 }
 
 function validateTurn(type, data, isFinal) {
@@ -115,9 +142,9 @@ function validateTurn(type, data, isFinal) {
   return data;
 }
 
-// One provider receives one immediate attempt. Any failed response—including
-// malformed data or configuration errors—locks and demotes that provider, then
-// the next currently healthy provider is selected without retry/backoff.
+// One provider is tried at a time. Transient failures may get one quick retry
+// (when deadline allows). Non-retryable failures (or exhausted retries) lock/
+// demote the provider and the next healthy provider is selected.
 async function execute(method, params, validate) {
   const deadline = Date.now() + operationTimeout();
   const attempted = new Set();
@@ -126,19 +153,29 @@ async function execute(method, params, validate) {
     const providerName = priority.find((name) => !attempted.has(name) && canUseProvider(name));
     if (!providerName) break;
     attempted.add(providerName);
-    try {
-      const result = await invokeProvider(providerName, method, params, deadline);
-      const validated = validate ? validate(result) : result;
-      recordSuccess(providerName);
-      return validated;
-    } catch (error) {
-      lastError = error;
-      // Saturation is local scheduling pressure, not a provider health failure.
-      // Skip it for this operation and immediately try another provider.
-      if (error?.code === 'AI_PROVIDER_SATURATED') {
-        log(`${providerName} is saturated; trying another provider`);
-      } else {
-        recordFailure(providerName, error);
+    const maxAttempts = 1 + retryCount();
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const result = await invokeProvider(providerName, method, params, deadline);
+        const validated = validate ? validate(result) : result;
+        recordSuccess(providerName);
+        return validated;
+      } catch (error) {
+        lastError = error;
+        const decision = classifyError(error);
+        // Saturation is local scheduling pressure, not a provider health failure.
+        if (decision.kind === 'saturated') {
+          log(`${providerName} is saturated; trying another provider`);
+          break;
+        }
+        const canRetry = decision.retryable && attempt < maxAttempts && remaining(deadline) > 500;
+        if (canRetry) {
+          log(`${providerName} transient ${decision.kind} failure; retrying once (${attempt}/${maxAttempts - 1})`);
+          await sleep(250);
+          continue;
+        }
+        recordFailure(providerName, error, decision);
+        break;
       }
     }
   }

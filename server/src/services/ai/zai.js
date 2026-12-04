@@ -11,10 +11,15 @@ function extractJsonFromResponse(text) {
   return first >= 0 && last > first ? cleaned.slice(first, last + 1) : cleaned;
 }
 
-async function callZai(systemPrompt, userPrompt, timeoutMs = TIMEOUT_MS) {
+async function callZai(systemPrompt, userPrompt, timeoutMs = TIMEOUT_MS, signal) {
   if (!process.env.ZAI_API_KEY) throw new Error('ZAI_API_KEY is not set');
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const onAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) controller.abort();
+    else signal.addEventListener('abort', onAbort, { once: true });
+  }
   try {
     const response = await fetch(API_URL, {
       method: 'POST',
@@ -31,7 +36,10 @@ async function callZai(systemPrompt, userPrompt, timeoutMs = TIMEOUT_MS) {
       throw error;
     }
     return body.choices?.[0]?.message?.content || '';
-  } finally { clearTimeout(timeout); }
+  } finally {
+    clearTimeout(timeout);
+    if (signal) signal.removeEventListener('abort', onAbort);
+  }
 }
 
 function effectiveTimeoutMs(requestedTimeout) {
@@ -41,17 +49,17 @@ function effectiveTimeoutMs(requestedTimeout) {
 
 async function generateInterviewTurn(params) {
   const prompts = promptBuilder.buildInterviewTurnPrompt(params);
-  return JSON.parse(extractJsonFromResponse(await callZai(prompts.systemPrompt, prompts.userPrompt, effectiveTimeoutMs(params._timeoutMs))));
+  return JSON.parse(extractJsonFromResponse(await callZai(prompts.systemPrompt, prompts.userPrompt, effectiveTimeoutMs(params._timeoutMs), params._signal)));
 }
 
 async function generateFirstQuestion(params) {
   const prompts = promptBuilder.buildFirstQuestionPrompt(params);
-  const parsed = JSON.parse(extractJsonFromResponse(await callZai(prompts.systemPrompt, prompts.userPrompt, effectiveTimeoutMs(params._timeoutMs))));
+  const parsed = JSON.parse(extractJsonFromResponse(await callZai(prompts.systemPrompt, prompts.userPrompt, effectiveTimeoutMs(params._timeoutMs), params._signal)));
   return { content: parsed.question || parsed.content || 'Can you tell me about yourself?', difficulty: parsed.difficulty || params.difficulty || 'EASY' };
 }
 
-async function generateStructuredResponse({ systemPrompt, userPrompt, _timeoutMs }) {
-  return JSON.parse(extractJsonFromResponse(await callZai(systemPrompt, userPrompt, effectiveTimeoutMs(_timeoutMs))));
+async function generateStructuredResponse({ systemPrompt, userPrompt, _timeoutMs, _signal }) {
+  return JSON.parse(extractJsonFromResponse(await callZai(systemPrompt, userPrompt, effectiveTimeoutMs(_timeoutMs), _signal)));
 }
 
 module.exports = { generateInterviewTurn, generateFirstQuestion, generateStructuredResponse };

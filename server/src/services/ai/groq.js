@@ -35,10 +35,15 @@ function extractJsonFromResponse(text) {
   return cleaned;
 }
 
-async function callGroq(systemPrompt, userPrompt, timeoutMs = TIMEOUT_MS) {
+async function callGroq(systemPrompt, userPrompt, timeoutMs = TIMEOUT_MS, signal) {
   const groq = getClient();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const onAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) controller.abort();
+    else signal.addEventListener('abort', onAbort, { once: true });
+  }
   let result;
   try {
     result = await groq.chat.completions.create({
@@ -54,6 +59,7 @@ async function callGroq(systemPrompt, userPrompt, timeoutMs = TIMEOUT_MS) {
     }, { signal: controller.signal });
   } finally {
     clearTimeout(timeout);
+    if (signal) signal.removeEventListener('abort', onAbort);
   }
   const text = result.choices[0]?.message?.content || '';
 
@@ -70,14 +76,14 @@ async function generateInterviewTurn(params) {
     ...params,
   });
 
-  const raw = await callGroq(prompts.systemPrompt, prompts.userPrompt, effectiveTimeoutMs(params._timeoutMs));
+  const raw = await callGroq(prompts.systemPrompt, prompts.userPrompt, effectiveTimeoutMs(params._timeoutMs), params._signal);
   const jsonStr = extractJsonFromResponse(raw);
   const parsed = JSON.parse(jsonStr);
 
   return normalizeInterviewResponse(parsed);
 }
 
-async function generateFirstQuestion({ branch, interviewType, difficulty, resumeSummary, _timeoutMs }) {
+async function generateFirstQuestion({ branch, interviewType, difficulty, resumeSummary, _timeoutMs, _signal }) {
   const prompts = promptBuilder.buildFirstQuestionPrompt({
     branch,
     interviewType,
@@ -85,7 +91,7 @@ async function generateFirstQuestion({ branch, interviewType, difficulty, resume
     resumeSummary,
   });
 
-  const raw = await callGroq(prompts.systemPrompt, prompts.userPrompt, effectiveTimeoutMs(_timeoutMs));
+  const raw = await callGroq(prompts.systemPrompt, prompts.userPrompt, effectiveTimeoutMs(_timeoutMs), _signal);
   const jsonStr = extractJsonFromResponse(raw);
   const parsed = JSON.parse(jsonStr);
 
@@ -95,8 +101,8 @@ async function generateFirstQuestion({ branch, interviewType, difficulty, resume
   };
 }
 
-async function generateStructuredResponse({ systemPrompt, userPrompt, _timeoutMs }) {
-  const raw = await callGroq(systemPrompt, userPrompt, effectiveTimeoutMs(_timeoutMs));
+async function generateStructuredResponse({ systemPrompt, userPrompt, _timeoutMs, _signal }) {
+  const raw = await callGroq(systemPrompt, userPrompt, effectiveTimeoutMs(_timeoutMs), _signal);
   const jsonStr = extractJsonFromResponse(raw);
   return JSON.parse(jsonStr);
 }
