@@ -1,9 +1,10 @@
-const prisma = require('../config/database');
+﻿const prisma = require('../config/database');
 const questionProvider = require('./questionProvider');
 const ai = require('./ai');
 const performanceService = require('./performanceService');
 const { INTERVIEW_TYPES, BRANCH_REQUIRED_TYPES } = require('../constants/interviewTypes');
 const { getStrategy } = require('./interviewStrategy');
+const interviewStateService = require('./interviewState');
 const AppError = require('../utils/AppError');
 const { randomUUID } = require('crypto');
 
@@ -30,8 +31,6 @@ function sessionMetrics(answers, interviewType) {
 function serialize(session, includeAnswers = false, forList = false) {
   const metrics = sessionMetrics(session.answers, session.interviewType);
   const base = { id: session.id, sessionId: session.id, interviewType: session.interviewType, branch: session.branch, status: session.status, questionLimit: session.questionLimit, currentQuestionNumber: session.currentQuestionNumber, difficulty: session.currentDifficulty, startedAt: session.startedAt, endedAt: session.endedAt, totalQuestions: session.answers?.length || 0, overallAverage: metrics.overallAverage, turnCount: metrics.turnCount, analyticsSamples: metrics.analyticsSamples };
-  // List responses (history/dashboard) don't need the heavy conversation fields;
-  // they are kept for detail/session responses where the UI reads them.
   if (!forList) {
     base.currentQuestion = session.currentQuestion;
     base.rollingSummary = session.rollingSummary;
@@ -49,7 +48,8 @@ async function createSession(userId, input, firstQuestion, resumeSummary, openin
   await claimDailyStart(userId);
   const sessionCount = await prisma.interviewSession.count({ where: { userId } });
   if (sessionCount >= MAX_SESSIONS) throw new AppError(`You have reached the maximum of ${MAX_SESSIONS} interview sessions. Please delete an old session from your history before starting a new one.`, 400);
-  return prisma.interviewSession.create({ data: { userId, interviewType: input.interviewType, branch: input.branch || null, questionLimit: input.questionLimit, currentQuestion: firstQuestion, currentDifficulty: firstQuestion.difficulty, resumeSummary: resumeSummary || null, openingQuestionContent: openingQuestion?.content || null, openingQuestionDifficulty: openingQuestion?.difficulty || null } });
+  const interviewState = interviewStateService.initialStateForSession(input.interviewType, { firstQuestion });
+  return prisma.interviewSession.create({ data: { userId, interviewType: input.interviewType, branch: input.branch || null, questionLimit: input.questionLimit, currentQuestion: firstQuestion, currentDifficulty: firstQuestion.difficulty, interviewState, resumeSummary: resumeSummary || null, openingQuestionContent: openingQuestion?.content || null, openingQuestionDifficulty: openingQuestion?.difficulty || null } });
 }
 async function getUsedOpeningQuestions(userId, interviewType, branch) {
   const where = { userId, interviewType, status: 'COMPLETED', openingQuestionContent: { not: null } };
@@ -119,26 +119,28 @@ async function submitAnswer(userId, { sessionId, answer }) {
   try {
     const session = await owned(userId, sessionId, true);
     if (session.status !== 'ACTIVE' || !session.currentQuestion) throw new AppError('This interview is not active.', 409);
-    // Claim the exact question/version before any external AI work. The claim
-    // is short-lived and is also enforced again in the final DB transaction.
     claim = await claimAnswer(userId, session);
     await performanceService.ensureAggregate(userId);
-    const turn = await ai.generateInterviewTurn({ interviewType: session.interviewType, branch: session.branch, questionNumber: session.currentQuestionNumber, questionLimit: session.questionLimit, difficulty: session.currentDifficulty, rollingSummary: session.rollingSummary, currentQuestion: session.currentQuestion.content, candidateAnswer: answer });
+    const normalizedState = interviewStateService.normalizeState(session.interviewType, session.interviewState);
+    const interviewStateForAi = session.interviewType === 'HR'
+      ? { hrPlan: interviewStateService.buildHrPlan(normalizedState, session.currentQuestionNumber, session.questionLimit) }
+      : { state: normalizedState, resumeSummary: session.resumeSummary || undefined };
+    const turn = await ai.generateInterviewTurn({ interviewType: session.interviewType, branch: session.branch, questionNumber: session.currentQuestionNumber, questionLimit: session.questionLimit, difficulty: session.currentDifficulty, rollingSummary: session.rollingSummary, currentQuestion: session.currentQuestion.content, candidateAnswer: answer, interviewState: interviewStateForAi });
     const isFinal = session.currentQuestionNumber >= session.questionLimit;
+    const nextState = session.interviewType === 'HR'
+      ? interviewStateService.transitionHrState(normalizedState, { currentQuestion: session.currentQuestion.content, aiMeta: turn.interviewState, hasNextQuestion: !isFinal, nextQuestionContent: turn.nextQuestion && turn.nextQuestion.content })
+      : interviewStateService.normalizeState(session.interviewType, { ...normalizedState, askedQuestions: [...((normalizedState.askedQuestions) || []), session.currentQuestion.content, ...(turn.nextQuestion && turn.nextQuestion.content ? [turn.nextQuestion.content] : [])].slice(-20) });
     const [savedAnswer, updated] = await prisma.$transaction(async (tx) => {
       const saved = await tx.interviewAnswer.create({ data: { sessionId, questionNumber: session.currentQuestionNumber, question: session.currentQuestion.content, userAnswer: answer, betterAnswer: turn.betterAnswer, difficulty: session.currentDifficulty, analytics: turn.analytics } });
       const sessionUpdate = await tx.interviewSession.updateMany({
         where: { id: sessionId, userId, status: 'ACTIVE', currentQuestionNumber: session.currentQuestionNumber, revision: claim.revision, answerClaimToken: claim.token },
         data: isFinal
-          ? { status: 'COMPLETED', endedAt: new Date(), currentQuestion: null, rollingSummary: turn.updatedSummary, answerClaimToken: null, answerClaimedAt: null, revision: { increment: 1 } }
-          : { rollingSummary: turn.updatedSummary, currentQuestionNumber: { increment: 1 }, currentQuestion: turn.nextQuestion, currentDifficulty: turn.nextQuestion.difficulty, answerClaimToken: null, answerClaimedAt: null, revision: { increment: 1 } },
+          ? { status: 'COMPLETED', endedAt: new Date(), currentQuestion: null, rollingSummary: turn.updatedSummary, interviewState: nextState, answerClaimToken: null, answerClaimedAt: null, revision: { increment: 1 } }
+          : { rollingSummary: turn.updatedSummary, interviewState: nextState, currentQuestionNumber: { increment: 1 }, currentQuestion: turn.nextQuestion, currentDifficulty: turn.nextQuestion.difficulty, answerClaimToken: null, answerClaimedAt: null, revision: { increment: 1 } },
       });
       if (sessionUpdate.count !== 1) throw new AppError('Interview session changed while this answer was being processed.', 409);
       const updated = await tx.interviewSession.findUnique({ where: { id: sessionId } });
       if (isFinal) {
-        // The interview only counts toward the leaderboard once it is COMPLETED.
-        // All of the session's answers are applied as one per-criterion sample
-        // (the session average) in a single aggregate update.
         await performanceService.recordSession(userId, session.interviewType, [...session.answers.map((a) => a.analytics), saved.analytics], tx);
       }
       return [saved, updated];
@@ -191,8 +193,6 @@ async function endSession(userId, sessionId) {
     if (result.count !== 1) throw new AppError('Interview state changed or an answer is being processed.', 409);
     const answers = session.answers || [];
     if (answers.length) {
-      // A force-completed interview contributes its session average to the
-      // leaderboard exactly once, committed together with the status change.
       await performanceService.recordSession(userId, session.interviewType, answers.map((a) => a.analytics), tx);
     }
     return tx.interviewSession.findUnique({ where: { id: sessionId } });
@@ -210,12 +210,6 @@ async function getSessionById(userId, id) {
   return result;
 }
 async function getSessionsForUser(userId) {
-  // Explicit projection: the History/Dashboard list only needs these columns.
-  // The heavy Text/Json fields (rollingSummary, resumeSummary, currentQuestion,
-  // strengths, weaknesses, learningRoadmap) are intentionally not fetched here;
-  // detail endpoints (getSessionById) still load them.
-  // Per-answer analytics stays: it feeds overallAverage/analyticsSamples, which
-  // are not stored per session anywhere else.
   const rows = await prisma.interviewSession.findMany({
     where: { userId },
     select: {

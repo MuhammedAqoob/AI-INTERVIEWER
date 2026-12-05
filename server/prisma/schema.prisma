@@ -48,6 +48,7 @@ model InterviewSession {
   currentQuestion       Json?    @map("current_question")
   currentDifficulty     String   @default("EASY") @map("current_difficulty") @db.VarChar(20)
   rollingSummary        String   @default("") @map("rolling_summary") @db.Text
+  interviewState        Json?    @map("interview_state")
   resumeSummary         String?  @map("resume_summary") @db.Text
   startedAt             DateTime @default(now()) @map("started_at") @db.Timestamptz()
   endedAt               DateTime? @map("ended_at") @db.Timestamptz()
