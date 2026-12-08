@@ -57,7 +57,7 @@ async function claimDailyStart(userId) {
 async function createSession(userId, input, firstQuestion, resumeSummary, openingQuestion) {
   await claimDailyStart(userId);
   const sessionCount = await prisma.interviewSession.count({ where: { userId } });
-  if (sessionCount >= MAX_SESSIONS) throw new AppError(`You have reached the maximum of  interview sessions. Please delete an old session from your history before starting a new one.`, 400);
+  if (sessionCount >= MAX_SESSIONS) throw new AppError(`You have reached the maximum of ${MAX_SESSIONS} interview sessions. Please delete an old session from your history before starting a new one.`, 400);
   const interviewState = interviewStateService.initialStateForSession(input.interviewType, { firstQuestion });
   return prisma.interviewSession.create({ data: { userId, interviewType: input.interviewType, branch: input.branch || null, questionLimit: input.questionLimit, currentQuestion: firstQuestion, currentDifficulty: firstQuestion.difficulty, interviewState, resumeSummary: resumeSummary || null, openingQuestionContent: openingQuestion?.content || null, openingQuestionDifficulty: openingQuestion?.difficulty || null } });
 }
