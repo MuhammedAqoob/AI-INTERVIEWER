@@ -473,28 +473,27 @@ export default function DashboardPage() {
                     </p>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-                    {/* Overall */}
+                  <div className="grid grid-cols-1 sm:grid-cols-5 gap-4">
                     <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-5 shadow-sm">
                       <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-3">Overall</p>
-                      <p className="text-4xl font-extrabold tracking-tight text-brand-600 dark:text-brand-400">{overallScore}</p>
-                      <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">out of 100</p>
+                      <p className="text-4xl font-extrabold tracking-tight text-brand-600 dark:text-brand-400">{hasData ? overallScore : '?'}</p>
+                      <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">evidenced criteria only</p>
                       <ProgressBar value={overallScore} color="brand" className="mt-3" />
                     </div>
 
-                    {/* Per-category */}
-                    {['TECHNICAL', 'HR', 'APTITUDE'].map((type) => {
-                      const score = categoryScores[type] || 0;
-                      const colorMap = { TECHNICAL: 'brand', HR: 'indigo', APTITUDE: 'amber' };
+                    {['TECHNICAL', 'HR', 'APTITUDE', 'RESUME'].map((type) => {
+                      const score = categoryScores[type];
+                      const hasScore = typeof score === 'number';
+                      const colorMap = { TECHNICAL: 'brand', HR: 'indigo', APTITUDE: 'amber', RESUME: 'emerald' };
                       return (
                         <div key={type} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-5 shadow-sm">
                           <div className="flex items-center gap-2 mb-3">
                             <div className="text-slate-400 dark:text-slate-500">{TYPE_ICONS[type]}</div>
                             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{type}</p>
                           </div>
-                          <p className="text-4xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">{score || '—'}</p>
-                          <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">{score ? 'out of 100' : 'no data yet'}</p>
-                          <ProgressBar value={score} color={colorMap[type]} className="mt-3" />
+                          <p className="text-4xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">{hasScore ? score : '?'}</p>
+                          <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">{hasScore ? 'out of 100' : 'No evidence yet'}</p>
+                          <ProgressBar value={hasScore ? score : 0} color={colorMap[type]} className="mt-3" />
                         </div>
                       );
                     })}
@@ -517,11 +516,10 @@ export default function DashboardPage() {
                     </p>
                   </div>
 
-                  <div className="grid sm:grid-cols-3 gap-5">
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
                     {Object.entries(COMPETENCY_GROUPS).map(([type, keys]) => {
-                      if (!analytics[type]) return null;
-                      const groupData = analytics[type];
-                      const colorMap = { TECHNICAL: 'brand', HR: 'indigo', APTITUDE: 'amber' };
+                      const groupData = analytics[type] || {};
+                      const colorMap = { TECHNICAL: 'brand', HR: 'indigo', APTITUDE: 'amber', RESUME: 'emerald' };
                       return (
                         <Card key={type} className="p-5 space-y-4">
                           <div className="flex items-center gap-2">
@@ -530,14 +528,15 @@ export default function DashboardPage() {
                           </div>
                           <div className="space-y-3">
                             {keys.map((key) => {
-                              const val = groupData[key] || 0;
+                              const val = groupData[key];
+                              const hasVal = typeof val === 'number';
                               return (
                                 <div key={key}>
-                                  <div className="flex items-center justify-between mb-1.5">
-                                    <span className="text-xs font-medium text-slate-600 dark:text-slate-400">{COMPETENCY_LABELS[key]}</span>
-                                    <span className="text-xs font-bold text-slate-900 dark:text-slate-100">{val || '—'}</span>
+                                  <div className="flex items-center justify-between mb-1.5 gap-2">
+                                    <span className="text-xs font-medium text-slate-600 dark:text-slate-400">{COMPETENCY_LABELS[key] || key}</span>
+                                    <span className="text-xs font-bold text-slate-900 dark:text-slate-100">{hasVal ? val : 'No evidence'}</span>
                                   </div>
-                                  <ProgressBar value={val} color={colorMap[type]} />
+                                  <ProgressBar value={hasVal ? val : 0} color={colorMap[type]} />
                                 </div>
                               );
                             })}
@@ -709,10 +708,12 @@ function Recommendations({ categoryScores }) {
 
   // IMPORTANT: null/undefined means the category was NEVER completed.
   // Only categories with an actual numeric score are considered completed.
+  const resume = categoryScores.RESUME;
   const categories = [
     { type: 'TECHNICAL', label: 'Technical', score: tech, completed: typeof tech === 'number' && tech !== null, route: '/interview/setup' },
     { type: 'HR', label: 'HR', score: hr, completed: typeof hr === 'number' && hr !== null, route: '/interview/setup' },
     { type: 'APTITUDE', label: 'Aptitude', score: apt, completed: typeof apt === 'number' && apt !== null, route: '/interview/setup' },
+    { type: 'RESUME', label: 'Resume', score: resume, completed: typeof resume === 'number' && resume !== null, route: '/interview/setup' },
   ];
 
   const uncompleted = categories.filter((c) => !c.completed);
@@ -776,7 +777,7 @@ function Recommendations({ categoryScores }) {
   if (items.length === 0) {
     items.push({
       title: 'Keep practicing across all areas',
-      description: 'Your scores are balanced. Regular practice across Technical, HR, and Aptitude will help maintain and improve your overall performance.',
+      description: 'Your scores are balanced. Regular practice across Technical, HR, Aptitude, and Resume will help maintain and improve your overall performance.',
       type: 'brand',
     });
   }

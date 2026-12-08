@@ -41,7 +41,7 @@ export default function AnalyticsChart({ analytics }) {
   }));
 
   if (data.length === 0) {
-    return <p className="text-sm text-slate-400 dark:text-slate-500">No analytics available yet.</p>;
+    return <p className="text-sm text-slate-400 dark:text-slate-500">No evidence yet for this answer.</p>;
   }
 
   const textColor = isDark ? '#94a3b8' : '#475569';

@@ -89,7 +89,9 @@ function snapshot(row) {
     const coveredInType = STRATEGIES[type].analytics.filter((key) => number(aggregate.coreCounts[key]) > 0);
     return [type, coveredInType.length ? round(coveredInType.reduce((sum, key) => sum + criterionScores[key], 0) / coveredInType.length) : null];
   }));
-  return { criterionScores, categoryScores, criteriaCovered: coveredKeys.length, averageScore: coveredKeys.length ? round(coveredKeys.reduce((sum, key) => sum + criterionScores[key], 0) / coveredKeys.length) : 0, totalAnswers: aggregate.totalAnswers };
+  const resumeAverage = categoryScores.RESUME == null ? 0 : categoryScores.RESUME;
+  const resumeHighScores = Object.fromEntries((STRATEGIES.RESUME.analytics || []).map((key) => [key, criterionScores[key]]));
+  return { criterionScores, categoryScores, criteriaCovered: coveredKeys.length, criteriaTotal: CORE_METRICS.length, averageScore: coveredKeys.length ? round(coveredKeys.reduce((sum, key) => sum + criterionScores[key], 0) / coveredKeys.length) : 0, totalAnswers: aggregate.totalAnswers, resumeAverage, resumeHighScores };
 }
 
 async function createFromExisting(userId) {
@@ -156,27 +158,22 @@ async function backfillAll() {
   for (const user of users) await ensureAggregate(user.id);
 }
 
-async function withoutSession(userId, sessionId, session) {
-  const aggregate = await ensureAggregate(userId);
-  const next = normalizeAggregate(aggregate);
-  const analyticsList = (session.answers || []).map((answer) => answer?.analytics ?? answer).filter((a) => a && typeof a === 'object');
-  next.totalAnswers = Math.max(0, next.totalAnswers - analyticsList.length);
-  const averages = sessionAverages(analyticsList, STRATEGIES[session.interviewType]?.analytics || []);
-  for (const key of Object.keys(averages)) {
-    next.coreSums[key] = Math.max(0, number(next.coreSums[key]) - averages[key]);
-    next.coreCounts[key] = Math.max(0, (next.coreCounts[key] || 0) - 1);
-  }
-  return next;
+async function withoutSession(userId, sessionId) {
+  const answers = await prisma.interviewAnswer.findMany({
+    where: { session: { userId, status: 'COMPLETED' }, NOT: { sessionId } },
+    select: { sessionId: true, createdAt: true, analytics: true, session: { select: { interviewType: true, endedAt: true } } },
+  });
+  return aggregateFromAnswers(answers);
 }
 
 async function sessionContribution(userId, sessionId) {
   const current = snapshot(await ensureAggregate(userId));
   const session = await prisma.interviewSession.findUnique({
     where: { id: sessionId, userId },
-    select: { interviewType: true, answers: { select: { analytics: true } } },
+    select: { id: true },
   });
   if (!session) return { averageScore: current.averageScore, withoutSession: current.averageScore, contribution: 0 };
-  const without = snapshot(await withoutSession(userId, sessionId, session));
+  const without = snapshot(await withoutSession(userId, sessionId));
   return {
     averageScore: current.averageScore,
     withoutSession: without.averageScore,

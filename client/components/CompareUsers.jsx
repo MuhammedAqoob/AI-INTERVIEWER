@@ -19,45 +19,30 @@ import {
 import { useTheme } from './ThemeProvider';
 
 const METRIC_LABELS = {
-  technology: 'Technology',
-  problemSolving: 'Problem Solving',
-  criticalThinking: 'Critical Thinking',
-  communication: 'Communication',
-  leadership: 'Leadership',
-  professionalism: 'Professionalism',
-  confidence: 'Confidence',
-  logicalReasoning: 'Logical Reasoning',
-  accuracy: 'Accuracy',
-  speed: 'Speed',
+  communication: 'Communication', teamworkCollaboration: 'Teamwork', conflictResolutionProblemSolving: 'Conflict Resolution', adaptability: 'Adaptability', ownershipInitiative: 'Ownership',
+  technicalKnowledge: 'Tech Knowledge', technicalCorrectness: 'Correctness', problemSolving: 'Problem Solving', practicalApplication: 'Practical Application', criticalThinkingTradeoffs: 'Tradeoffs',
+  logicalReasoning: 'Logical Reasoning', quantitativeReasoning: 'Quantitative', problemSolvingApproach: 'PS Approach', accuracy: 'Accuracy', analyticalThinking: 'Analytical Thinking',
+  projectOwnership: 'Project Ownership', technicalUnderstanding: 'Tech Understanding', resumeProblemSolving: 'Project Problem Solving', technicalDecisionMaking: 'Decision Making', projectImpactContribution: 'Impact',
+  technology: 'Technology', criticalThinking: 'Critical Thinking', leadership: 'Leadership', professionalism: 'Professionalism', confidence: 'Confidence', speed: 'Speed',
 };
-
-const METRIC_ORDER = [
-  'technology',
-  'problemSolving',
-  'criticalThinking',
-  'communication',
-  'leadership',
-  'professionalism',
-  'confidence',
-  'logicalReasoning',
-  'accuracy',
-  'speed',
-];
-
-const CATEGORY_ORDER = ['TECHNICAL', 'HR', 'APTITUDE'];
-const CATEGORY_LABELS = { TECHNICAL: 'Technical', HR: 'HR', APTITUDE: 'Aptitude' };
+const CATEGORY_ORDER = ['TECHNICAL', 'HR', 'APTITUDE', 'RESUME'];
+const CATEGORY_LABELS = { TECHNICAL: 'Technical', HR: 'HR', APTITUDE: 'Aptitude', RESUME: 'Resume' };
 
 const COLOR_A = '#3b82f6'; // brand blue
 const COLOR_B = '#10b981'; // emerald
 
 const toScore = (value) => Math.round(Number(value) || 0);
 
-function rankedMetrics(row) {
-  return METRIC_ORDER.map((key) => ({
+function metricOrder(rowA, rowB) {
+  const keys = [...new Set([...(Object.keys(rowA?.criterionScores || {})), ...(Object.keys(rowB?.criterionScores || {}))])];
+  return keys.length ? keys : Object.keys(METRIC_LABELS);
+}
+function rankedMetrics(row, keys) {
+  return keys.map((key) => ({
     key,
-    label: METRIC_LABELS[key],
-    value: toScore(row?.criterionScores?.[key]),
-  })).sort((a, b) => b.value - a.value);
+    label: METRIC_LABELS[key] || key,
+    value: row?.criterionScores?.[key] == null ? null : toScore(row?.criterionScores?.[key]),
+  })).sort((a, b) => (b.value ?? -1) - (a.value ?? -1));
 }
 
 function MetricPills({ items, tone }) {
@@ -68,20 +53,17 @@ function MetricPills({ items, tone }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {items.map((m) => (
-        <span
-          key={m.key}
-          className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-full border ${toneClass}`}
-        >
+        <span key={m.key} className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-full border ${toneClass}`}>
           {m.label}
-          <span className="font-bold tabular-nums">{m.value}</span>
+          <span className="font-bold tabular-nums">{m.value == null ? '?' : m.value}</span>
         </span>
       ))}
     </div>
   );
 }
 
-function UserSummaryCard({ row, color, isYou }) {
-  const ranked = rankedMetrics(row);
+function UserSummaryCard({ row, color, isYou, keys }) {
+  const ranked = rankedMetrics(row, keys).filter((m) => m.value != null);
   const strengths = ranked.slice(0, 3);
   const weaknesses = [...ranked].reverse().slice(0, 3);
 
@@ -106,13 +88,13 @@ function UserSummaryCard({ row, color, isYou }) {
           <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 mb-1.5">
             Strong points
           </p>
-          <MetricPills items={strengths} tone="strong" />
+          {strengths.length ? <MetricPills items={strengths} tone="strong" /> : <p className="text-xs text-slate-400">No evidence yet.</p>}
         </div>
         <div>
           <p className="text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 mb-1.5">
             Weak points
           </p>
-          <MetricPills items={weaknesses} tone="weak" />
+          {weaknesses.length ? <MetricPills items={weaknesses} tone="weak" /> : <p className="text-xs text-slate-400">No evidence yet.</p>}
         </div>
       </div>
     </div>
@@ -143,22 +125,23 @@ export default function CompareUsers({ rows, currentUser, initialB }) {
     color: isDark ? '#f8fafc' : '#0f172a',
   };
 
+  const keys = metricOrder(rowA, rowB);
   const categoryData = CATEGORY_ORDER.map((cat) => ({
     category: CATEGORY_LABELS[cat],
-    a: toScore(rowA.categoryScores?.[cat]),
-    b: toScore(rowB.categoryScores?.[cat]),
+    a: rowA.categoryScores?.[cat] == null ? 0 : toScore(rowA.categoryScores?.[cat]),
+    b: rowB.categoryScores?.[cat] == null ? 0 : toScore(rowB.categoryScores?.[cat]),
   }));
 
-  const radarData = METRIC_ORDER.map((key) => ({
-    metric: METRIC_LABELS[key],
-    a: toScore(rowA.criterionScores?.[key]),
-    b: toScore(rowB.criterionScores?.[key]),
+  const radarData = keys.map((key) => ({
+    metric: METRIC_LABELS[key] || key,
+    a: rowA.criterionScores?.[key] == null ? 0 : toScore(rowA.criterionScores?.[key]),
+    b: rowB.criterionScores?.[key] == null ? 0 : toScore(rowB.criterionScores?.[key]),
   }));
 
-  const gaps = METRIC_ORDER.map((key) => {
-    const a = toScore(rowA.criterionScores?.[key]);
-    const b = toScore(rowB.criterionScores?.[key]);
-    return { key, label: METRIC_LABELS[key], a, b, diff: a - b };
+  const gaps = keys.filter((key) => rowA.criterionScores?.[key] != null || rowB.criterionScores?.[key] != null).map((key) => {
+    const a = rowA.criterionScores?.[key] == null ? null : toScore(rowA.criterionScores?.[key]);
+    const b = rowB.criterionScores?.[key] == null ? null : toScore(rowB.criterionScores?.[key]);
+    return { key, label: METRIC_LABELS[key] || key, a: a ?? 0, b: b ?? 0, diff: (a ?? 0) - (b ?? 0), hasA: a != null, hasB: b != null };
   });
   const aEdges = gaps.filter((g) => g.diff > 0).sort((x, y) => y.diff - x.diff).slice(0, 4);
   const bEdges = gaps.filter((g) => g.diff < 0).sort((x, y) => x.diff - y.diff).slice(0, 4);
@@ -249,8 +232,8 @@ export default function CompareUsers({ rows, currentUser, initialB }) {
 
       {/* Strengths / weaknesses */}
       <div className="grid sm:grid-cols-2 gap-4">
-        <UserSummaryCard row={rowA} color={COLOR_A} isYou={rowA.username === currentUser} />
-        <UserSummaryCard row={rowB} color={COLOR_B} isYou={rowB.username === currentUser} />
+        <UserSummaryCard row={rowA} color={COLOR_A} isYou={rowA.username === currentUser} keys={keys} />
+        <UserSummaryCard row={rowB} color={COLOR_B} isYou={rowB.username === currentUser} keys={keys} />
       </div>
 
       {/* Head-to-head edges */}

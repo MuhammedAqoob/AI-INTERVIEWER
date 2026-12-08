@@ -161,11 +161,6 @@ describe('performanceService.snapshot', () => {
 });
 
 describe('performanceService.sessionContribution', () => {
-  const hrAnswers = (value) => [
-    { analytics: { communication: value } },
-    { analytics: { communication: value } },
-  ];
-
   beforeEach(() => {
     jest.clearAllMocks();
     prisma.interviewAnswer.findMany.mockResolvedValue([]);
@@ -173,12 +168,17 @@ describe('performanceService.sessionContribution', () => {
 
   test('returns a positive contribution when the session raised the overall score', async () => {
     prisma.userPerformanceAggregate.findUnique.mockResolvedValue({
-      coreSums: { communication: 150 },
-      coreCounts: { communication: 2 },
+      coreSums: { communication: 75 },
+      coreCounts: { communication: 1 },
       resumeHighScores: {},
-      totalAnswers: 2,
+      totalAnswers: 4,
     });
-    prisma.interviewSession.findUnique.mockResolvedValue({ interviewType: INTERVIEW_TYPES.HR, answers: hrAnswers(90) });
+    prisma.interviewSession.findUnique.mockResolvedValue({ id: 's2' });
+    // Remaining session (s1) averaged 60; current aggregate includes s2 and is 75.
+    prisma.interviewAnswer.findMany.mockResolvedValue([
+      { sessionId: 's1', analytics: { communication: 60 }, createdAt: '2026-01-01', session: { interviewType: INTERVIEW_TYPES.HR, endedAt: '2026-01-01' } },
+      { sessionId: 's1', analytics: { communication: 60 }, createdAt: '2026-01-01', session: { interviewType: INTERVIEW_TYPES.HR, endedAt: '2026-01-01' } },
+    ]);
 
     const result = await sessionContribution(1, 's2');
 
@@ -189,12 +189,16 @@ describe('performanceService.sessionContribution', () => {
 
   test('returns a negative contribution when the session dragged the score down', async () => {
     prisma.userPerformanceAggregate.findUnique.mockResolvedValue({
-      coreSums: { communication: 100 },
-      coreCounts: { communication: 2 },
+      coreSums: { communication: 50 },
+      coreCounts: { communication: 1 },
       resumeHighScores: {},
-      totalAnswers: 2,
+      totalAnswers: 4,
     });
-    prisma.interviewSession.findUnique.mockResolvedValue({ interviewType: INTERVIEW_TYPES.HR, answers: hrAnswers(30) });
+    prisma.interviewSession.findUnique.mockResolvedValue({ id: 's2' });
+    prisma.interviewAnswer.findMany.mockResolvedValue([
+      { sessionId: 's1', analytics: { communication: 70 }, createdAt: '2026-01-01', session: { interviewType: INTERVIEW_TYPES.HR, endedAt: '2026-01-01' } },
+      { sessionId: 's1', analytics: { communication: 70 }, createdAt: '2026-01-01', session: { interviewType: INTERVIEW_TYPES.HR, endedAt: '2026-01-01' } },
+    ]);
 
     const result = await sessionContribution(1, 's2');
 
@@ -210,7 +214,8 @@ describe('performanceService.sessionContribution', () => {
       resumeHighScores: {},
       totalAnswers: 2,
     });
-    prisma.interviewSession.findUnique.mockResolvedValue({ interviewType: INTERVIEW_TYPES.HR, answers: hrAnswers(90) });
+    prisma.interviewSession.findUnique.mockResolvedValue({ id: 's1' });
+    prisma.interviewAnswer.findMany.mockResolvedValue([]);
 
     const result = await sessionContribution(1, 's1');
 
