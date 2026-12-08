@@ -76,15 +76,15 @@ SPELLING AND GRAMMAR:
 - This is a conversation, not a written exam.`;
 
 const SCORING_RULES = `SCORING RULES — be generous and fair:
-- Score ONLY criteria that this question and answer actually assessed (1 to 5 criteria). Omit criteria that were not assessed.
-- Never invent/guess a score for an unassessed criterion. Missing criterion means "no evidence", not 0.
+- Score every criterion this question was designed to assess (1 to 5 criteria). Many questions naturally assess 2-3 criteria; include every criterion the question/answer gave real evidence for. Do not default to only 1.
+- If the question assessed a criterion but the candidate's answer was irrelevant, missing, or weak, that is still evidence: score it low (10-40) based on what was demonstrated. Do NOT omit an assessed criterion as "no evidence" just because the answer was poor.
+- "No evidence" (omit the key) is ONLY for criteria the question did not assess at all.
 - Never give scores below 10 for an assessed criterion unless the answer is completely empty or hostile.
 - Brief but correct answers should score well (70-90 range) for assessed criteria.
-- "I don't know" with honesty should score around 30-50, not 0 (for assessed criteria only).
-- Hostile/offensive responses: score all analytics as 0 for assessed criteria.
+- "I don't know" with honesty should score around 30-50, not 0 (for criteria the question assessed).
+- Hostile/offensive responses: score all analytics as 0 for criteria the question assessed.
 - Spelling mistakes: NEVER reduce the score for them.
-- Do not reward verbosity. A concise correct answer scores the same as a long correct answer.
-- If the candidate showed any reasoning or understanding at all, give credit for assessed criteria.`;
+- Do not reward verbosity. A concise correct answer scores the same as a long correct answer.`;
 
 const INTERVIEW_TYPE_PURPOSE = {
   TECHNICAL: 'Assess technical understanding, correctness, and practical problem-solving — but keep it friendly and supportive.',
@@ -252,7 +252,7 @@ The appropriate, interview-quality answer to the current question — what a str
 - If the candidate's answer is wrong, vague, or missing (including "I don't know"): provide the correct/suitable answer to the question directly. Do not echo their wrong or empty response.
 - For hostile/offensive input, write a calm, professional answer to the question.
 - Keep it concise (a few sentences). Do not turn it into feedback or a lecture about their answer.
-- On the final question, still give this proper answer first, then add one short warm closing sentence after it. Never replace the answer with only a farewell.
+- On the FINAL question only: ignore the long-answer format above. Return a short closing message only (1-2 sentences max), e.g. "Thanks for participating — that completes the interview." Optionally add one brief warm note. No full model answer, no recap, no lecture.
 - BetterAnswer must NOT invent personal experiences, achievements, metrics, tools, or behaviors the candidate never claimed.
 
 NEXT QUESTION:
@@ -264,7 +264,8 @@ Difficulty levels are internal and must NEVER appear in your message to the cand
 ${SCORING_RULES}
 
 ${isFinal
-    ? `This is the FINAL question (${questionNumber}/${questionLimit}). After the candidate answers, set nextQuestion to null. betterAnswer must follow the BETTER ANSWER rules (correct/suitable answer to the question) and end with one short warm closing sentence.`
+    ? `This is the FINAL question (${questionNumber}/${questionLimit}). After the candidate answers, set nextQuestion to null. Do NOT ask any follow-up question and do NOT include a new question.
+For this final turn, betterAnswer must be a SHORT closing message only (1-2 sentences max): thank the candidate for participating and confirm the interview is complete. No full model answer, no long explanation, no recap of the question.`
     : `This is NOT the final question (${questionNumber}/${questionLimit}). You MUST provide a non-null nextQuestion. Keep the interview going naturally without ending early.
 Difficulty (internal — never show to candidate): adapt to their level. Struggling -> easier or different topic. Partial -> similar. Solid -> slightly deeper. Strong -> gradually deeper. Never jump randomly. Current difficulty: ${difficulty}.`}
 
