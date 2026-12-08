@@ -46,11 +46,11 @@ describe('promptBuilder HR dynamic state', () => {
       candidateAnswer: 'It improved delivery.',
       interviewState: {
         hrPlan: {
-          currentCompetency: { key: 'conflict_resolution', label: 'Conflict resolution' },
+          currentCompetency: { key: 'conflictResolutionProblemSolving', label: 'Conflict Resolution and Problem Solving' },
           followUpUsed: true,
           canFollowUp: false,
-          coveredCompetencies: [],
-          remainingCompetencies: [{ key: 'teamwork', label: 'Teamwork and collaboration' }],
+          coveredCompetencies: ['Communication'],
+          remainingCompetencies: [{ key: 'teamworkCollaboration', label: 'Teamwork and Collaboration' }],
           remainingTurns: 2,
           askedQuestionHistory: [],
         },
@@ -58,7 +58,8 @@ describe('promptBuilder HR dynamic state', () => {
     });
 
     expect(systemPrompt).toMatch(/You MUST NOT follow up now/);
-    expect(systemPrompt).toMatch(/A follow-up was already used for this competency/);
+    expect(systemPrompt).toMatch(/A follow-up was already used for this criterion/);
+    expect(systemPrompt).toMatch(/Current competency: Conflict Resolution and Problem Solving/);
   });
 
   test('does not include HR interviewState metadata for non-HR prompts', () => {

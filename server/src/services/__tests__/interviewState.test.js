@@ -15,36 +15,36 @@ describe('interviewState HR transitions', () => {
   test('allows one follow-up then closes competency', () => {
     const base = {
       coveredCompetencies: [],
-      currentCompetency: 'teamwork',
+      currentCompetency: 'teamworkCollaboration',
       followUpUsed: false,
       askedQuestionHistory: ['Tell me about a team challenge.'],
     };
     const afterFollowUp = interviewState.transitionHrState(base, {
       currentQuestion: 'Tell me about a team challenge.',
-      aiMeta: { action: 'follow_up', competency: 'teamwork', followUpUsed: true },
+      aiMeta: { action: 'follow_up', competency: 'teamworkCollaboration', followUpUsed: true },
       hasNextQuestion: true,
       nextQuestionContent: 'What was your specific role in that situation?',
     });
-    expect(afterFollowUp.currentCompetency).toBe('teamwork');
+    expect(afterFollowUp.currentCompetency).toBe('teamworkCollaboration');
     expect(afterFollowUp.followUpUsed).toBe(true);
     expect(afterFollowUp.coveredCompetencies).toEqual([]);
 
     const afterSecond = interviewState.transitionHrState(afterFollowUp, {
       currentQuestion: 'What was your specific role in that situation?',
-      aiMeta: { action: 'follow_up', competency: 'teamwork', followUpUsed: true },
+      aiMeta: { action: 'follow_up', competency: 'teamworkCollaboration', followUpUsed: true },
       hasNextQuestion: true,
       nextQuestionContent: 'How do you handle conflicting priorities?',
     });
     expect(afterFollowUp.followUpUsed).toBe(true);
-    expect(afterSecond.currentCompetency).not.toBe('teamwork');
+    expect(afterSecond.currentCompetency).not.toBe('teamworkCollaboration');
     expect(afterSecond.followUpUsed).toBe(false);
-    expect(afterSecond.coveredCompetencies).toContain('teamwork');
+    expect(afterSecond.coveredCompetencies).toContain('teamworkCollaboration');
   });
 
   test('switches to a different competency when no follow-up is needed', () => {
     const next = interviewState.transitionHrState({
       coveredCompetencies: ['communication'],
-      currentCompetency: 'teamwork',
+      currentCompetency: 'teamworkCollaboration',
       followUpUsed: false,
       askedQuestionHistory: [],
     }, {
@@ -53,7 +53,7 @@ describe('interviewState HR transitions', () => {
       hasNextQuestion: true,
       nextQuestionContent: 'Tell me about a time you had to adapt quickly.',
     });
-    expect(next.coveredCompetencies).toEqual(['communication', 'teamwork']);
+    expect(next.coveredCompetencies).toEqual(['communication', 'teamworkCollaboration']);
     expect(next.currentCompetency).toBe('adaptability');
     expect(next.followUpUsed).toBe(false);
   });
@@ -61,12 +61,12 @@ describe('interviewState HR transitions', () => {
   test('buildHrPlan exposes canFollowUp=false when follow-up already used', () => {
     const plan = interviewState.buildHrPlan({
       coveredCompetencies: ['communication'],
-      currentCompetency: 'teamwork',
+      currentCompetency: 'teamworkCollaboration',
       followUpUsed: true,
       askedQuestionHistory: [],
     }, 2, 5);
     expect(plan.canFollowUp).toBe(false);
-    expect(plan.currentCompetency.key).toBe('teamwork');
+    expect(plan.currentCompetency.key).toBe('teamworkCollaboration');
     expect(plan.remainingTurns).toBe(3);
   });
 });

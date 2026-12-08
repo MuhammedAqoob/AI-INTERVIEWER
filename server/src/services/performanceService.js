@@ -1,4 +1,4 @@
-const prisma = require('../config/database');
+﻿const prisma = require('../config/database');
 const { STRATEGIES, CORE_TYPES, CORE_METRICS } = require('./interviewStrategy');
 const { INTERVIEW_TYPES } = require('../constants/interviewTypes');
 const { delByPattern } = require('../lib/redis/cache');
@@ -15,18 +15,16 @@ function normalizeAggregate(row = {}) {
 function applyAnswer(state, interviewType, analytics) {
   const next = normalizeAggregate(state);
   next.totalAnswers += 1;
-  if (interviewType === INTERVIEW_TYPES.RESUME) {
-    for (const key of CORE_METRICS) next.resumeHighScores[key] = Math.max(number(next.resumeHighScores[key]), number(analytics?.[key]));
-    return next;
-  }
-  for (const key of STRATEGIES[interviewType]?.analytics || []) {
-    applyEmaMetric(next, key, number(analytics?.[key]));
+  const allowed = new Set(STRATEGIES[interviewType]?.analytics || []);
+  for (const [key, value] of Object.entries(analytics || {})) {
+    if (!allowed.has(key) || value == null) continue;
+    applyEmaMetric(next, key, number(value));
   }
   return next;
 }
 
 // coreSums/coreCounts keep the existing database shape. Once a metric has a
-// value, coreSums stores its EMA and coreCounts stays at one as its coverage
+// value, coreSums stores its EMA and coreCounts stores its evidence/coverage
 // marker, so snapshot() continues to calculate the score the same way.
 function applyEmaMetric(aggregate, key, sessionMetric) {
   const count = number(aggregate.coreCounts[key]);
@@ -41,7 +39,7 @@ function sessionAverages(analyticsList, keys) {
   const sums = {};
   const counts = {};
   for (const analytics of analyticsList || []) {
-    if (!analytics) continue;
+    if (!analytics || typeof analytics !== 'object') continue;
     for (const key of keys) {
       if (analytics[key] == null) continue;
       sums[key] = (sums[key] || 0) + number(analytics[key]);
@@ -51,21 +49,14 @@ function sessionAverages(analyticsList, keys) {
   return Object.fromEntries(keys.filter((key) => counts[key]).map((key) => [key, round(sums[key] / counts[key])]));
 }
 
-// A completed interview contributes exactly one per-criterion session average.
-// Each new session metric updates the existing aggregate with EMA, giving the
-// latest completed interview a 35% weight. Resume sessions retain their
-// existing bonus/high-score behaviour.
+// A completed interview contributes one per-criterion session average only for
+// criteria that were actually assessed. Each new evidenced session metric
+// updates the existing aggregate with EMA (latest 35% weight). Missing
+// criteria mean "no evidence" and are not counted.
 function applySession(state, interviewType, answers) {
   const next = normalizeAggregate(state);
   const analyticsList = (answers || []).map((answer) => answer?.analytics ?? answer).filter((a) => a && typeof a === 'object');
   next.totalAnswers += analyticsList.length;
-  if (interviewType === INTERVIEW_TYPES.RESUME) {
-    for (const key of CORE_METRICS) {
-      const high = analyticsList.reduce((max, analytics) => Math.max(max, number(analytics[key])), 0);
-      if (high > 0) next.resumeHighScores[key] = Math.max(number(next.resumeHighScores[key]), high);
-    }
-    return next;
-  }
   const keys = STRATEGIES[interviewType]?.analytics || [];
   const averages = sessionAverages(analyticsList, keys);
   for (const key of keys) {
@@ -75,8 +66,6 @@ function applySession(state, interviewType, answers) {
   return next;
 }
 
-// Builds an aggregate from stored answers by grouping them per session, so
-// each completed interview contributes a single per-criterion sample.
 function aggregateFromAnswers(answers) {
   const groups = new Map();
   for (const answer of answers || []) {
@@ -91,12 +80,13 @@ function aggregateFromAnswers(answers) {
 function snapshot(row) {
   const aggregate = normalizeAggregate(row);
   const criterionScores = Object.fromEntries(CORE_METRICS.map((key) => {
-    const base = aggregate.coreCounts[key] ? aggregate.coreSums[key] / aggregate.coreCounts[key] : 0;
-    return [key, round(base ? Math.max(base, aggregate.resumeHighScores[key]) : 0)];
+    const count = number(aggregate.coreCounts[key]);
+    const base = count > 0 ? number(aggregate.coreSums[key]) / count : null;
+    return [key, base == null ? null : round(base)];
   }));
-  const coveredKeys = CORE_METRICS.filter((key) => aggregate.coreCounts[key] > 0);
+  const coveredKeys = CORE_METRICS.filter((key) => number(aggregate.coreCounts[key]) > 0);
   const categoryScores = Object.fromEntries(CORE_TYPES.map((type) => {
-    const coveredInType = STRATEGIES[type].analytics.filter((key) => aggregate.coreCounts[key] > 0);
+    const coveredInType = STRATEGIES[type].analytics.filter((key) => number(aggregate.coreCounts[key]) > 0);
     return [type, coveredInType.length ? round(coveredInType.reduce((sum, key) => sum + criterionScores[key], 0) / coveredInType.length) : null];
   }));
   return { criterionScores, categoryScores, criteriaCovered: coveredKeys.length, averageScore: coveredKeys.length ? round(coveredKeys.reduce((sum, key) => sum + criterionScores[key], 0) / coveredKeys.length) : 0, totalAnswers: aggregate.totalAnswers };
@@ -116,9 +106,6 @@ async function ensureAggregate(userId) {
 }
 
 async function invalidateLeaderboard() {
-  // Invalidate all cached leaderboards (every page size) because the user's
-  // performance has changed. Guarded so a Redis failure can never break the
-  // answer-write path.
   try {
     await delByPattern('leaderboard:global:*');
   } catch (err) {
@@ -126,10 +113,6 @@ async function invalidateLeaderboard() {
   }
 }
 
-// Compare-and-swap on the aggregate revision makes the read/calculate/write
-// sequence safe across requests and Node processes. The caller can pass an
-// existing Prisma transaction so the answer, session transition and aggregate
-// update commit or roll back together.
 async function recordAnswer(userId, interviewType, analytics, tx = null) {
   const client = tx || prisma;
   const maxAttempts = 8;
@@ -149,10 +132,6 @@ async function recordAnswer(userId, interviewType, analytics, tx = null) {
   throw new Error('Performance aggregate changed too frequently. Please retry.');
 }
 
-// Same compare-and-swap update as recordAnswer, but it applies a completed
-// interview as a single per-criterion sample (its session average) instead of
-// one sample per answer. It should only be called once the interview is
-// COMPLETED (final turn or the user force-completing it).
 async function recordSession(userId, interviewType, answers, tx = null) {
   const client = tx || prisma;
   const maxAttempts = 8;
@@ -177,39 +156,11 @@ async function backfillAll() {
   for (const user of users) await ensureAggregate(user.id);
 }
 
-// The "without this session" baseline is derived by removing the session's own
-// contribution from the current aggregate rather than by re-aggregating stored
-// answers. This keeps the contribution exactly equal to the leaderboard delta
-// the user saw when the interview completed, and stays correct even if older
-// sessions are deleted afterwards (analytics are persistent, sessions are not).
-function recomputeResumeHighScores(others) {
-  const high = blank();
-  const groups = {};
-  for (const answer of others || []) {
-    (groups[answer.sessionId] || (groups[answer.sessionId] = [])).push(answer);
-  }
-  for (const rows of Object.values(groups)) {
-    for (const key of CORE_METRICS) {
-      const sessionHigh = rows.reduce((max, row) => Math.max(max, number(row.analytics?.[key])), 0);
-      high[key] = Math.max(high[key], sessionHigh);
-    }
-  }
-  return high;
-}
-
 async function withoutSession(userId, sessionId, session) {
   const aggregate = await ensureAggregate(userId);
   const next = normalizeAggregate(aggregate);
   const analyticsList = (session.answers || []).map((answer) => answer?.analytics ?? answer).filter((a) => a && typeof a === 'object');
   next.totalAnswers = Math.max(0, next.totalAnswers - analyticsList.length);
-  if (session.interviewType === INTERVIEW_TYPES.RESUME) {
-    const others = await prisma.interviewAnswer.findMany({
-      where: { session: { userId, status: 'COMPLETED', interviewType: INTERVIEW_TYPES.RESUME, id: { not: sessionId } } },
-      select: { sessionId: true, analytics: true },
-    });
-    next.resumeHighScores = recomputeResumeHighScores(others);
-    return next;
-  }
   const averages = sessionAverages(analyticsList, STRATEGIES[session.interviewType]?.analytics || []);
   for (const key of Object.keys(averages)) {
     next.coreSums[key] = Math.max(0, number(next.coreSums[key]) - averages[key]);
@@ -218,10 +169,6 @@ async function withoutSession(userId, sessionId, session) {
   return next;
 }
 
-// How much a single session moved the user's leaderboard average. The current
-// average is compared to the average without this session's contribution, so a
-// positive contribution means the interview raised the score and a negative one
-// means it dragged it down.
 async function sessionContribution(userId, sessionId) {
   const current = snapshot(await ensureAggregate(userId));
   const session = await prisma.interviewSession.findUnique({

@@ -20,13 +20,23 @@ function sessionMetrics(answers, interviewType) {
   let samples = 0;
   for (const answer of answers || []) {
     const analytics = answer.analytics || {};
-    if (Object.keys(analytics).length > 0) samples += 1;
-    for (const key of keys) {
-      const value = Number(analytics[key]);
-      if (Number.isFinite(value)) values.push(value);
-    }
+    const assessed = keys.filter((key) => Number.isFinite(Number(analytics[key])));
+    if (assessed.length > 0) samples += 1;
+    for (const key of assessed) values.push(Number(analytics[key]));
   }
   return { overallAverage: values.length ? Math.round(values.reduce((sum, v) => sum + v, 0) / values.length * 100) / 100 : 0, turnCount: (answers || []).length, analyticsSamples: samples };
+}
+function evidenceSummary(answers, interviewType) {
+  const criteria = getStrategy(interviewType).criteria;
+  const counts = Object.fromEntries(criteria.map((c) => [c.key, 0]));
+  for (const answer of answers || []) {
+    const analytics = answer.analytics || {};
+    for (const c of criteria) if (analytics[c.key] != null && analytics[c.key] !== '') counts[c.key] += 1;
+  }
+  return {
+    covered: criteria.filter((c) => counts[c.key] > 0).map((c) => ({ key: c.key, label: c.label, evidenceCount: counts[c.key] })),
+    uncovered: criteria.filter((c) => counts[c.key] === 0).map((c) => ({ key: c.key, label: c.label })),
+  };
 }
 function serialize(session, includeAnswers = false, forList = false) {
   const metrics = sessionMetrics(session.answers, session.interviewType);
@@ -47,7 +57,7 @@ async function claimDailyStart(userId) {
 async function createSession(userId, input, firstQuestion, resumeSummary, openingQuestion) {
   await claimDailyStart(userId);
   const sessionCount = await prisma.interviewSession.count({ where: { userId } });
-  if (sessionCount >= MAX_SESSIONS) throw new AppError(`You have reached the maximum of ${MAX_SESSIONS} interview sessions. Please delete an old session from your history before starting a new one.`, 400);
+  if (sessionCount >= MAX_SESSIONS) throw new AppError(`You have reached the maximum of  interview sessions. Please delete an old session from your history before starting a new one.`, 400);
   const interviewState = interviewStateService.initialStateForSession(input.interviewType, { firstQuestion });
   return prisma.interviewSession.create({ data: { userId, interviewType: input.interviewType, branch: input.branch || null, questionLimit: input.questionLimit, currentQuestion: firstQuestion, currentDifficulty: firstQuestion.difficulty, interviewState, resumeSummary: resumeSummary || null, openingQuestionContent: openingQuestion?.content || null, openingQuestionDifficulty: openingQuestion?.difficulty || null } });
 }
@@ -122,10 +132,11 @@ async function submitAnswer(userId, { sessionId, answer }) {
     claim = await claimAnswer(userId, session);
     await performanceService.ensureAggregate(userId);
     const normalizedState = interviewStateService.normalizeState(session.interviewType, session.interviewState);
+    const criteriaEvidence = evidenceSummary(session.answers, session.interviewType);
     const interviewStateForAi = session.interviewType === 'HR'
       ? { hrPlan: interviewStateService.buildHrPlan(normalizedState, session.currentQuestionNumber, session.questionLimit) }
       : { state: normalizedState, resumeSummary: session.resumeSummary || undefined };
-    const turn = await ai.generateInterviewTurn({ interviewType: session.interviewType, branch: session.branch, questionNumber: session.currentQuestionNumber, questionLimit: session.questionLimit, difficulty: session.currentDifficulty, rollingSummary: session.rollingSummary, currentQuestion: session.currentQuestion.content, candidateAnswer: answer, interviewState: interviewStateForAi });
+    const turn = await ai.generateInterviewTurn({ interviewType: session.interviewType, branch: session.branch, questionNumber: session.currentQuestionNumber, questionLimit: session.questionLimit, difficulty: session.currentDifficulty, rollingSummary: session.rollingSummary, currentQuestion: session.currentQuestion.content, candidateAnswer: answer, interviewState: interviewStateForAi, criteriaEvidence });
     const isFinal = session.currentQuestionNumber >= session.questionLimit;
     const nextState = session.interviewType === 'HR'
       ? interviewStateService.transitionHrState(normalizedState, { currentQuestion: session.currentQuestion.content, aiMeta: turn.interviewState, hasNextQuestion: !isFinal, nextQuestionContent: turn.nextQuestion && turn.nextQuestion.content })
@@ -231,3 +242,4 @@ async function getSessionsForUser(userId) {
 async function getHistory(userId) { return getSessionsForUser(userId); }
 async function deleteSession(userId, id) { await owned(userId, id); await prisma.interviewSession.delete({ where: { id } }); return { sessionId: id, deleted: true }; }
 module.exports = { startInterview, startResumeInterview, retakeInterview, submitAnswer, pause, resume, endSession, getSessionById, getSessionDetails: getSessionById, getSessionsForUser, getHistory, deleteSession };
+

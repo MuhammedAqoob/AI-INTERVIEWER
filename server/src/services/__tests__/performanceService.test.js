@@ -1,4 +1,4 @@
-const { recordAnswer, recordSession, snapshot, sessionContribution } = require('../performanceService');
+﻿const { recordAnswer, recordSession, snapshot, sessionContribution } = require('../performanceService');
 const { INTERVIEW_TYPES } = require('../../constants/interviewTypes');
 
 jest.mock('../../config/database', () => ({
@@ -40,13 +40,13 @@ describe('leaderboard cache invalidation', () => {
   });
 
   test('deletes all leaderboard:* caches after a performance update', async () => {
-    await recordAnswer(1, INTERVIEW_TYPES.HR, { communication: 80, leadership: 70, professionalism: 60, confidence: 50 });
+    await recordAnswer(1, INTERVIEW_TYPES.HR, { communication: 80, adaptability: 70 });
 
     expect(cache.delByPattern).toHaveBeenCalledWith('leaderboard:global:*');
   });
 
   test('still persists the answer in PostgreSQL even when invalidation is a no-op', async () => {
-    await recordAnswer(1, INTERVIEW_TYPES.HR, { communication: 80, leadership: 70, professionalism: 60, confidence: 50 });
+    await recordAnswer(1, INTERVIEW_TYPES.HR, { communication: 80, adaptability: 70 });
 
     expect(prisma.userPerformanceAggregate.updateMany).toHaveBeenCalledTimes(1);
   });
@@ -54,7 +54,7 @@ describe('leaderboard cache invalidation', () => {
   test('does not throw when Redis is unavailable during invalidation', async () => {
     cache.delByPattern.mockRejectedValue(new Error('ECONNREFUSED'));
 
-    await expect(recordAnswer(1, INTERVIEW_TYPES.HR, { communication: 80, leadership: 70, professionalism: 60, confidence: 50 })).resolves.toBeDefined();
+    await expect(recordAnswer(1, INTERVIEW_TYPES.HR, { communication: 80 })).resolves.toBeDefined();
   });
 
   test('retries a revision conflict so a concurrent update is not lost', async () => {
@@ -80,16 +80,18 @@ describe('performanceService.recordSession', () => {
     prisma.userPerformanceAggregate.updateMany.mockResolvedValue({ count: 1 });
   });
 
-  test('contributes one sample per criterion using the session average', async () => {
+  test('contributes one sample per criterion using session average for evidenced criteria only', async () => {
     const result = await recordSession(1, INTERVIEW_TYPES.HR, [
-      { communication: 60, leadership: 60, professionalism: 60, confidence: 60 },
-      { communication: 100, leadership: 100, professionalism: 100, confidence: 100 },
+      { communication: 60, adaptability: 60 },
+      { communication: 100 }, // adaptability not assessed this turn
     ]);
 
     expect(result.coreSums.communication).toBe(80);
     expect(result.coreCounts.communication).toBe(1);
-    expect(result.coreSums.technology).toBe(0);
-    expect(result.coreCounts.technology).toBe(0);
+    expect(result.coreSums.adaptability).toBe(60);
+    expect(result.coreCounts.adaptability).toBe(1);
+    expect(result.coreSums.teamworkCollaboration).toBe(0);
+    expect(result.coreCounts.teamworkCollaboration).toBe(0);
     expect(result.totalAnswers).toBe(2);
   });
 
@@ -107,14 +109,15 @@ describe('performanceService.recordSession', () => {
     expect(afterNinetyFive.coreCounts.communication).toBe(1);
   });
 
-  test('records the highest demonstrated score for resume sessions', async () => {
+  test('records resume as its own isolated category (no bonus into other categories)', async () => {
     const result = await recordSession(1, INTERVIEW_TYPES.RESUME, [
-      { communication: 40, technology: 30 },
-      { communication: 90, technology: 70 },
+      { projectOwnership: 40, technicalUnderstanding: 30 },
+      { projectOwnership: 90, technicalUnderstanding: 70 },
     ]);
 
-    expect(result.resumeHighScores.communication).toBe(90);
-    expect(result.resumeHighScores.technology).toBe(70);
+    expect(result.coreSums.projectOwnership).toBe(65);
+    expect(result.coreCounts.projectOwnership).toBe(1);
+    expect(result.coreSums.technicalUnderstanding).toBe(50);
     expect(result.coreCounts.communication).toBe(0);
     expect(result.totalAnswers).toBe(2);
   });
@@ -128,19 +131,21 @@ describe('performanceService.recordSession', () => {
 });
 
 describe('performanceService.snapshot', () => {
-  test('averages only the covered metrics instead of dividing by all core metrics', () => {
+  test('averages only evidenced criteria and keeps non-evidenced as null', () => {
     const result = snapshot({
-      coreSums: { communication: 60.5, leadership: 60.5, professionalism: 60.5, confidence: 60.5 },
-      coreCounts: { communication: 1, leadership: 1, professionalism: 1, confidence: 1 },
+      coreSums: { communication: 60.5, adaptability: 80 },
+      coreCounts: { communication: 1, adaptability: 1 },
       resumeHighScores: {},
       totalAnswers: 1,
     });
 
-    expect(result.criteriaCovered).toBe(4);
-    expect(result.averageScore).toBeCloseTo(60.5);
-    expect(result.categoryScores.HR).toBeCloseTo(60.5);
+    expect(result.criteriaCovered).toBe(2);
+    expect(result.criterionScores.communication).toBeCloseTo(60.5);
+    expect(result.criterionScores.teamworkCollaboration).toBeNull();
+    expect(result.averageScore).toBeCloseTo(70.25);
+    expect(result.categoryScores.HR).toBeCloseTo(70.25);
     expect(result.categoryScores.TECHNICAL).toBeNull();
-    expect(result.categoryScores.APTITUDE).toBeNull();
+    expect(result.categoryScores.RESUME).toBeNull();
   });
 
   test('returns zero average and null categories when nothing is covered', () => {
@@ -151,13 +156,14 @@ describe('performanceService.snapshot', () => {
     expect(result.categoryScores.TECHNICAL).toBeNull();
     expect(result.categoryScores.HR).toBeNull();
     expect(result.categoryScores.APTITUDE).toBeNull();
+    expect(result.categoryScores.RESUME).toBeNull();
   });
 });
 
 describe('performanceService.sessionContribution', () => {
   const hrAnswers = (value) => [
-    { analytics: { communication: value, leadership: value, professionalism: value, confidence: value } },
-    { analytics: { communication: value, leadership: value, professionalism: value, confidence: value } },
+    { analytics: { communication: value } },
+    { analytics: { communication: value } },
   ];
 
   beforeEach(() => {
@@ -167,8 +173,8 @@ describe('performanceService.sessionContribution', () => {
 
   test('returns a positive contribution when the session raised the overall score', async () => {
     prisma.userPerformanceAggregate.findUnique.mockResolvedValue({
-      coreSums: { communication: 150, leadership: 150, professionalism: 150, confidence: 150 },
-      coreCounts: { communication: 2, leadership: 2, professionalism: 2, confidence: 2 },
+      coreSums: { communication: 150 },
+      coreCounts: { communication: 2 },
       resumeHighScores: {},
       totalAnswers: 2,
     });
@@ -179,13 +185,12 @@ describe('performanceService.sessionContribution', () => {
     expect(result.contribution).toBeCloseTo(15);
     expect(result.averageScore).toBeCloseTo(75);
     expect(result.withoutSession).toBeCloseTo(60);
-    expect(result.contribution).toBeGreaterThan(0);
   });
 
   test('returns a negative contribution when the session dragged the score down', async () => {
     prisma.userPerformanceAggregate.findUnique.mockResolvedValue({
-      coreSums: { communication: 100, leadership: 100, professionalism: 100, confidence: 100 },
-      coreCounts: { communication: 2, leadership: 2, professionalism: 2, confidence: 2 },
+      coreSums: { communication: 100 },
+      coreCounts: { communication: 2 },
       resumeHighScores: {},
       totalAnswers: 2,
     });
@@ -196,13 +201,12 @@ describe('performanceService.sessionContribution', () => {
     expect(result.contribution).toBeCloseTo(-20);
     expect(result.averageScore).toBeCloseTo(50);
     expect(result.withoutSession).toBeCloseTo(70);
-    expect(result.contribution).toBeLessThan(0);
   });
 
   test('zeroes the baseline when the session is the only contributor', async () => {
     prisma.userPerformanceAggregate.findUnique.mockResolvedValue({
-      coreSums: { communication: 90, leadership: 90, professionalism: 90, confidence: 90 },
-      coreCounts: { communication: 1, leadership: 1, professionalism: 1, confidence: 1 },
+      coreSums: { communication: 90 },
+      coreCounts: { communication: 1 },
       resumeHighScores: {},
       totalAnswers: 2,
     });

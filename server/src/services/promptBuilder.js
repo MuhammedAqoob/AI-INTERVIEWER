@@ -1,4 +1,4 @@
-const { getStrategy } = require('./interviewStrategy');
+﻿const { getStrategy } = require('./interviewStrategy');
 const { INTERVIEW_TYPES } = require('../constants/interviewTypes');
 
 const JSON_ONLY =
@@ -45,12 +45,12 @@ When the candidate says "I don't know" or "I'm not sure":
 - First, acknowledge naturally: "No problem," "That's alright," or "Fair enough" — keep it short.
 - Then either: (a) give them a small hint or easier angle on the same topic, OR (b) smoothly move to a completely different, easier question.
 - The tone should make them feel safe, not judged.
-- Score: give partial credit if they showed any reasoning at all. If they genuinely said "I don't know" with no attempt, score low but NOT zero — they were honest, which has value.
+- Score: give partial credit only for criteria that were actually assessed and where the candidate showed any reasoning. If they genuinely said "I don't know" with no attempt, score assessed criteria low but not 0 (around 30-50). Do not score criteria that were not assessed.
 
 When the candidate gives a very short answer (1-5 words):
 - Accept it. Do not ask them to elaborate.
 - Briefly acknowledge, then ask the next question naturally.
-- Score based on whether the short answer was correct/relevant, not on its length.
+- Score only assessed criteria based on correctness/relevance, not answer length.
 
 When the candidate uses bad words, hostility, or is rude:
 - You have authority here. You are the interviewer. Do not be a pushover.
@@ -59,7 +59,7 @@ When the candidate uses bad words, hostility, or is rude:
 - Example tone: "I'd like to keep this professional. Please watch your language, or we may have to end this session."
 - Do NOT apologize, do NOT say "I understand", do NOT be defensive. Just be firm and move on.
 - If the candidate is frustrated because a question felt repetitive, acknowledge it briefly and professionally, then move to a different relevant topic (or conclude gracefully on the final turn). Do not lecture.
-- Score ALL analytics as 0 for this turn.
+- Score ALL analytics as 0 for assessed criteria for this turn. Omit criteria not assessed.
 
 When the candidate asks to change topic, skip, or asks to repeat:
 - Respect their request. A real interviewer would.
@@ -76,19 +76,21 @@ SPELLING AND GRAMMAR:
 - This is a conversation, not a written exam.`;
 
 const SCORING_RULES = `SCORING RULES — be generous and fair:
-- Never give scores below 10 unless the answer is completely empty or hostile.
-- Brief but correct answers should score well (70-90 range).
-- "I don't know" with honesty should score around 30-50, not 0.
-- Hostile/offensive responses: score all analytics as 0.
+- Score ONLY criteria that this question and answer actually assessed (1 to 5 criteria). Omit criteria that were not assessed.
+- Never invent/guess a score for an unassessed criterion. Missing criterion means "no evidence", not 0.
+- Never give scores below 10 for an assessed criterion unless the answer is completely empty or hostile.
+- Brief but correct answers should score well (70-90 range) for assessed criteria.
+- "I don't know" with honesty should score around 30-50, not 0 (for assessed criteria only).
+- Hostile/offensive responses: score all analytics as 0 for assessed criteria.
 - Spelling mistakes: NEVER reduce the score for them.
 - Do not reward verbosity. A concise correct answer scores the same as a long correct answer.
-- If the candidate showed any reasoning or understanding at all, give credit for it.`;
+- If the candidate showed any reasoning or understanding at all, give credit for assessed criteria.`;
 
 const INTERVIEW_TYPE_PURPOSE = {
-  TECHNICAL: 'Assess technical understanding, reasoning, and practical knowledge — but keep it friendly and supportive.',
-  HR: 'Assess authenticity, self-awareness, communication, judgment, and relevant experience — in a warm, conversational way.',
-  APTITUDE: 'Assess correctness and problem-solving reasoning — while keeping the candidate comfortable.',
-  RESUME: "Assess the candidate's real experience, projects, skills, decisions, and understanding — like a curious colleague, not an examiner.",
+  TECHNICAL: 'Assess technical understanding, correctness, and practical problem-solving — but keep it friendly and supportive.',
+  HR: 'Assess real workplace behavior, communication, judgment, and ownership — in a warm, conversational way.',
+  APTITUDE: 'Assess reasoning, quantitative thinking, and problem-solving approach — while keeping the candidate comfortable.',
+  RESUME: "Assess the candidate's real project experience, ownership, decisions, and impact — like a curious colleague, not an examiner.",
 };
 
 const INTERVIEW_TYPE_LABEL = {
@@ -98,45 +100,63 @@ const INTERVIEW_TYPE_LABEL = {
   RESUME: 'Resume',
 };
 
+function criteriaBlock(interviewType) {
+  const criteria = getStrategy(interviewType).criteria;
+  return criteria.map((c) => `- ${c.key} (${c.label}): ${c.description}`).join('\n');
+}
+
+function buildEvidenceBlock(criteriaEvidence) {
+  if (!criteriaEvidence) return '';
+  const covered = (criteriaEvidence.covered || []).map((c) => `${c.label} (${c.evidenceCount})`).join(', ') || 'none yet';
+  const uncovered = (criteriaEvidence.uncovered || []).map((c) => c.label).join(', ') || 'none';
+  return `CRITERIA EVIDENCE SO FAR (for this session):
+- Already evidenced: ${covered}
+- Not yet evidenced (no evidence): ${uncovered}
+- Prioritize uncovered criteria when natural, but you may revisit covered criteria. Do not force all 5 in 5 questions.`;
+}
+
 function buildHrStateBlock(hrPlan) {
   if (!hrPlan || !hrPlan.currentCompetency) {
-    return `HR COMPETENCY STRATEGY (dynamic, not fixed order):
-- Choose the next HR/behavioral competency dynamically based on context.
-- Competency areas: communication, teamwork, conflict resolution, adaptability, leadership/initiative, problem-solving, time management, handling feedback, decision-making, strengths/weaknesses, motivation/career goals, handling workplace challenges/stress.
-- You may ask at most ONE follow-up for the same competency, and only when the answer is vague/incomplete/shallow or a concrete example would materially help evaluation.
-- Never repeat or semantically re-ask a previous question.`;
+    return `HR CRITERIA PLAN:
+- Prioritize uncovered criteria, but you may revisit a covered criterion when useful.
+- You do not need to cover all 5 criteria in 5 questions.
+- A question may assess 1 to 5 criteria depending on context.`;
   }
   const current = `${hrPlan.currentCompetency.label} (${hrPlan.currentCompetency.key})`;
   const remaining = (hrPlan.remainingCompetencies || []).map((c) => c.label).join(', ') || 'none';
   const asked = (hrPlan.askedQuestionHistory || []).slice(-6).join(' | ') || 'none';
   const followUpRule = hrPlan.canFollowUp
-    ? 'You MAY ask at most ONE follow-up for the CURRENT competency only when the answer is vague, incomplete, shallow, missing concrete context, or when a concrete example would materially help evaluation. The follow-up must be meaningfully different and probe deeper into the same competency. If the answer is already sufficient, do NOT follow up.'
-    : `You MUST NOT follow up now. ${hrPlan.followUpUsed ? 'A follow-up was already used for this competency.' : 'No follow-up is allowed for this turn.'} Move to a different competency from the remaining list.`;
+    ? 'You MAY ask at most ONE follow-up for the CURRENT criterion only when the answer is vague, incomplete, shallow, missing concrete context, or when a concrete example would materially help evaluation. The follow-up must be meaningfully different and probe deeper into the same criterion. If the answer is already sufficient, do NOT follow up.'
+    : `You MUST NOT follow up now. ${hrPlan.followUpUsed ? 'A follow-up was already used for this criterion.' : 'No follow-up is allowed for this turn.'} Move to a different criterion, preferably uncovered.`;
   return `HR DYNAMIC STATE (backend-authoritative; do not override):
 - Current competency: ${current}
 - Follow-up already used for current competency: ${hrPlan.followUpUsed ? 'yes' : 'no'}
-- Remaining competencies not yet covered: ${remaining}
+- Remaining uncovered criteria: ${remaining}
 - Recent asked questions (avoid semantic duplicates): ${asked}
 - Remaining turns after this answer: ${hrPlan.remainingTurns}
 
-HR COMPETENCY STRATEGY:
+HR QUESTION RULES:
 - ${followUpRule}
-- Select the next competency dynamically from the remaining list based on conversation context; do NOT use a fixed sequence.
-- Never repeat or semantically re-ask a previous question/competency.
-- For a follow-up, keep the same competency and ask a deeper question (example, what they did, impact, tradeoff, learning). Do not ask the same thing in different words.
-- For a new question, switch to a different competency.
-- One follow-up maximum per competency total.
-- If the candidate is frustrated by repetition, acknowledge briefly and professionally, then switch to a different relevant competency or conclude gracefully when appropriate.`;
+- Prioritize uncovered criteria, but you may revisit a covered criterion if it fits naturally.
+- Do not force all 5 criteria into 5 questions.
+- Never repeat or semantically re-ask a previous question.
+- For a follow-up, keep the same criterion and ask a deeper question (example, what they did, impact, tradeoff, learning).`;
 }
 
 function buildStrategyBlock(interviewType, interviewState) {
+  const criteria = `SCORING CRITERIA (same as interview focus; score only assessed ones):\n${criteriaBlock(interviewType)}`;
+  const evidence = buildEvidenceBlock(interviewState && interviewState.criteriaEvidence);
+
   if (interviewType === INTERVIEW_TYPES.HR) {
     return `HR / BEHAVIORAL STRATEGY:
 - Sound like a real human HR interviewer: empathetic, clear, calm, curious.
-- Competencies to cover across the interview (dynamically chosen, not fixed order): communication, teamwork, conflict resolution, adaptability, leadership/initiative, problem-solving, time management, handling feedback, decision-making, strengths/weaknesses, motivation/career goals, handling workplace challenges/stress.
-- Do not over-focus on one competency when enough signal exists.
+- Ask practical behavioral questions and adapt based on the candidate's answer.
+- A question may assess 1 to 5 criteria; do not force every criterion into every question.
 
-${buildHrStateBlock(interviewState && interviewState.hrPlan)}`;
+${criteria}
+
+${buildHrStateBlock(interviewState && interviewState.hrPlan)}
+${evidence ? `\n${evidence}` : ''}`;
   }
   if (interviewType === INTERVIEW_TYPES.TECHNICAL) {
     return `TECHNICAL STRATEGY:
@@ -144,14 +164,21 @@ ${buildHrStateBlock(interviewState && interviewState.hrPlan)}`;
 - Ask progressively deeper or broader questions based on answer quality.
 - If answer is weak, move to a related easier/foundational area.
 - If answer is strong, probe deeper or test application/tradeoffs.
-- Do not mention HR competency follow-up limits; this is a technical interview.`;
+- A question may assess 1 to 5 criteria.
+
+${criteria}
+${evidence ? `\n${evidence}` : ''}`;
   }
   if (interviewType === INTERVIEW_TYPES.APTITUDE) {
     return `APTITUDE STRATEGY:
 - Evaluate logical reasoning, quantitative thinking, and problem-solving clarity.
 - Adjust difficulty based on performance.
 - Keep questions clear and fair.
-- Do not tutor unless the interview is ending.`;
+- Do not tutor unless the interview is ending.
+- A question may assess 1 to 5 criteria.
+
+${criteria}
+${evidence ? `\n${evidence}` : ''}`;
   }
   if (interviewType === INTERVIEW_TYPES.RESUME) {
     const resumeSummary = interviewState && interviewState.resumeSummary ? String(interviewState.resumeSummary).slice(0, 800) : '';
@@ -159,25 +186,29 @@ ${buildHrStateBlock(interviewState && interviewState.hrPlan)}`;
 - Ground questions in the candidate's resume/projects/skills/experience when available.
 - Explore ownership, real contribution, tradeoffs, challenges, and impact.
 - If resume details are sparse, ask grounded professional questions and avoid inventing resume claims.
-${resumeSummary ? `- Resume summary context: ${resumeSummary}` : '- Resume summary context: not available.'}`;
+- A question may assess 1 to 5 criteria.
+${resumeSummary ? `- Resume summary context: ${resumeSummary}` : '- Resume summary context: not available.'}
+
+${criteria}
+${evidence ? `\n${evidence}` : ''}`;
   }
-  return 'Follow the interview type and ask a relevant professional question.';
+  return `${criteria}${evidence ? `\n\n${evidence}` : ''}`;
 }
 
 function buildJsonShape(interviewType, isFinal) {
   const hrMeta = interviewType === INTERVIEW_TYPES.HR && !isFinal
     ? `,
   "interviewState": {
-    "competency": "<current competency key from the allowed list, e.g. teamwork>",
+    "competency": "<current HR criterion key>",
     "action": "follow_up" | "next_competency",
-    "followUpUsed": <true|false for the current competency after this turn>
+    "followUpUsed": <true|false for the current criterion after this turn>
   }`
     : '';
   return `{
   "betterAnswer": "<a stronger version of the candidate's answer - must preserve their real meaning, never invent experiences they didn't mention>",
   "nextQuestion": ${isFinal ? 'null' : '{ "content": "<warm reaction + next question as one natural message>", "difficulty": "EASY" | "MEDIUM" | "HARD" }'},
   "updatedSummary": "<concise rolling summary for next turn, <= 150 words>"${hrMeta},
-  "analytics": { <metric scores 0-100 as integers> }
+  "analytics": { "<only assessed criterion key>": <integer 0-100> }
 }`;
 }
 
@@ -191,12 +222,14 @@ function buildInterviewTurnPrompt({
   currentQuestion,
   candidateAnswer,
   interviewState,
+  criteriaEvidence,
 }) {
   const strategy = getStrategy(interviewType);
-  const metrics = strategy.analytics.map((key) => `"${key}": <integer 0-100>`).join(', ');
+  const allowedKeys = strategy.analytics.join(', ');
   const isFinal = questionNumber >= questionLimit;
   const purpose = INTERVIEW_TYPE_PURPOSE[interviewType] || 'Assess the candidate realistically while making them feel at ease.';
   const typeLabel = INTERVIEW_TYPE_LABEL[interviewType] || interviewType;
+  const stateForPrompt = { ...(interviewState || {}), criteriaEvidence };
 
   const systemPrompt = `${ROLE}
 
@@ -211,7 +244,7 @@ ${CONVERSATION_RULES}
 
 ${CANDIDATE_HANDLING}
 
-${buildStrategyBlock(interviewType, interviewState)}
+${buildStrategyBlock(interviewType, stateForPrompt)}
 
 BETTER ANSWER:
 The appropriate, interview-quality answer to the current question — what a strong candidate would actually say.
@@ -237,7 +270,7 @@ Difficulty (internal — never show to candidate): adapt to their level. Struggl
 
 ${JSON_ONLY}
 Return exactly: ${buildJsonShape(interviewType, isFinal)}.
-Analytics keys required: ${metrics}.`;
+Allowed analytics keys for this interview type (score only assessed keys, omit others): ${allowedKeys}.`;
 
   const userPrompt = JSON.stringify({
     interviewType,
@@ -249,8 +282,9 @@ Analytics keys required: ${metrics}.`;
     rollingSummary: rollingSummary || 'No prior answers.',
     currentQuestion,
     candidateAnswer,
-    hrInterviewState: interviewType === INTERVIEW_TYPES.HR ? ((interviewState && interviewState.hrPlan) || null) : undefined,
-    resumeSummary: interviewType === INTERVIEW_TYPES.RESUME ? ((interviewState && interviewState.resumeSummary) || null) : undefined,
+    hrInterviewState: interviewType === INTERVIEW_TYPES.HR ? ((stateForPrompt && stateForPrompt.hrPlan) || null) : undefined,
+    resumeSummary: interviewType === INTERVIEW_TYPES.RESUME ? ((stateForPrompt && stateForPrompt.resumeSummary) || null) : undefined,
+    criteriaEvidence: criteriaEvidence || null,
   });
 
   return { systemPrompt, userPrompt };

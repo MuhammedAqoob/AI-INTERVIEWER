@@ -2,39 +2,37 @@
 
 const HR_COMPETENCIES = [
   { key: 'communication', label: 'Communication' },
-  { key: 'teamwork', label: 'Teamwork and collaboration' },
-  { key: 'conflict_resolution', label: 'Conflict resolution' },
+  { key: 'teamworkCollaboration', label: 'Teamwork & Collaboration' },
+  { key: 'conflictResolutionProblemSolving', label: 'Conflict Resolution & Problem-Solving' },
   { key: 'adaptability', label: 'Adaptability' },
-  { key: 'leadership_initiative', label: 'Leadership and initiative' },
-  { key: 'problem_solving', label: 'Problem-solving' },
-  { key: 'time_management', label: 'Time management' },
-  { key: 'feedback', label: 'Handling feedback' },
-  { key: 'decision_making', label: 'Decision-making' },
-  { key: 'strengths_weaknesses', label: 'Strengths and weaknesses' },
-  { key: 'motivation_goals', label: 'Motivation and career goals' },
-  { key: 'workplace_challenges', label: 'Handling workplace challenges' },
+  { key: 'ownershipInitiative', label: 'Ownership & Initiative' },
 ];
 
 const HR_KEY_SET = new Set(HR_COMPETENCIES.map((c) => c.key));
 const HR_LABELS = Object.fromEntries(HR_COMPETENCIES.map((c) => [c.key, c.label]));
 const HR_ALIASES = {
-  stress_management: 'workplace_challenges',
-  stress: 'workplace_challenges',
-  pressure: 'workplace_challenges',
-  teamwork_collaboration: 'teamwork',
-  collaboration: 'teamwork',
-  team_work: 'teamwork',
-  leadership: 'leadership_initiative',
-  initiative: 'leadership_initiative',
-  strengths: 'strengths_weaknesses',
-  weaknesses: 'strengths_weaknesses',
-  motivation: 'motivation_goals',
-  career_goals: 'motivation_goals',
-  goals: 'motivation_goals',
-  conflict: 'conflict_resolution',
-  feedback_handling: 'feedback',
-  time: 'time_management',
-  problem_solving_skills: 'problem_solving',
+  teamwork: 'teamworkCollaboration',
+  team_work: 'teamworkCollaboration',
+  collaboration: 'teamworkCollaboration',
+  teamwork_collaboration: 'teamworkCollaboration',
+  conflict_resolution: 'conflictResolutionProblemSolving',
+  problem_solving: 'conflictResolutionProblemSolving',
+  conflict: 'conflictResolutionProblemSolving',
+  leadership: 'ownershipInitiative',
+  leadership_initiative: 'ownershipInitiative',
+  initiative: 'ownershipInitiative',
+  ownership: 'ownershipInitiative',
+  ownership_initiative: 'ownershipInitiative',
+  time_management: 'ownershipInitiative',
+  decision_making: 'conflictResolutionProblemSolving',
+  feedback: 'adaptability',
+  feedback_handling: 'adaptability',
+  strengths_weaknesses: 'communication',
+  motivation_goals: 'ownershipInitiative',
+  workplace_challenges: 'adaptability',
+  stress: 'adaptability',
+  stress_management: 'adaptability',
+  pressure: 'adaptability',
 };
 
 function normalizeKey(value) {
@@ -42,8 +40,10 @@ function normalizeKey(value) {
   if (!raw) return '';
   if (HR_KEY_SET.has(raw)) return raw;
   if (HR_ALIASES[raw]) return HR_ALIASES[raw];
+  const compact = raw.replace(/_/g, '');
   for (const c of HR_COMPETENCIES) {
-    if (raw === c.key || raw.includes(c.key) || c.key.includes(raw)) return c.key;
+    const keyCompact = c.key.toLowerCase();
+    if (compact === keyCompact || compact.includes(keyCompact) || keyCompact.includes(compact)) return c.key;
   }
   return raw;
 }
