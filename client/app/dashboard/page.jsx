@@ -79,28 +79,40 @@ function getGreeting() {
    Competency labels and grouping
    ───────────────────────────────────────────── */
 const COMPETENCY_LABELS = {
-  technology: 'Technology',
-  problemSolving: 'Problem Solving',
-  criticalThinking: 'Critical Thinking',
   communication: 'Communication',
-  leadership: 'Leadership',
-  professionalism: 'Professionalism',
-  confidence: 'Confidence',
+  teamworkCollaboration: 'Teamwork & Collaboration',
+  conflictResolutionProblemSolving: 'Conflict Resolution & Problem Solving',
+  adaptability: 'Adaptability',
+  ownershipInitiative: 'Ownership & Initiative',
+  technicalKnowledge: 'Technical Knowledge',
+  technicalCorrectness: 'Technical Correctness',
+  problemSolving: 'Problem Solving',
+  practicalApplication: 'Practical Application',
+  criticalThinkingTradeoffs: 'Critical Thinking & Tradeoffs',
   logicalReasoning: 'Logical Reasoning',
+  quantitativeReasoning: 'Quantitative Reasoning',
+  problemSolvingApproach: 'Problem-Solving Approach',
   accuracy: 'Accuracy',
-  speed: 'Speed',
+  analyticalThinking: 'Analytical Thinking',
+  projectOwnership: 'Project Ownership',
+  technicalUnderstanding: 'Technical Understanding',
+  resumeProblemSolving: 'Problem Solving in Projects',
+  technicalDecisionMaking: 'Technical Decision-Making',
+  projectImpactContribution: 'Project Impact & Contribution',
 };
 
 const COMPETENCY_GROUPS = {
-  TECHNICAL: ['technology', 'problemSolving', 'criticalThinking'],
-  HR: ['communication', 'leadership', 'professionalism', 'confidence'],
-  APTITUDE: ['logicalReasoning', 'accuracy', 'speed'],
+  TECHNICAL: ['technicalKnowledge', 'technicalCorrectness', 'problemSolving', 'practicalApplication', 'criticalThinkingTradeoffs'],
+  HR: ['communication', 'teamworkCollaboration', 'conflictResolutionProblemSolving', 'adaptability', 'ownershipInitiative'],
+  APTITUDE: ['logicalReasoning', 'quantitativeReasoning', 'problemSolvingApproach', 'accuracy', 'analyticalThinking'],
+  RESUME: ['projectOwnership', 'technicalUnderstanding', 'resumeProblemSolving', 'technicalDecisionMaking', 'projectImpactContribution'],
 };
 
 const GROUP_COLORS = {
   TECHNICAL: 'brand',
   HR: 'info',
   APTITUDE: 'warning',
+  RESUME: 'success',
 };
 
 const TYPE_ICONS = {

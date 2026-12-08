@@ -305,6 +305,8 @@ export default function InterviewRoomPage() {
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [pauseOffset, setPauseOffset] = useState(0);
   const [evalPhrase, setEvalPhrase] = useState('');
+
+  const [finalFeedback, setFinalFeedback] = useState(null);
   const [pendingAnswer, setPendingAnswer] = useState('');
 
   const { autoSpeak } = useSpeechSettings();
@@ -321,7 +323,7 @@ export default function InterviewRoomPage() {
   }, []);
   const recognition = useSpeechRecognition({ onFinal: handleTranscript });
 
-  const isCompleted = data?.status === 'COMPLETED';
+  const isCompleted = data?.status === 'COMPLETED' || !!finalFeedback;
   const isPaused = data?.status === 'PAUSED';
   const isActive = data?.status === 'ACTIVE';
 
@@ -449,7 +451,8 @@ export default function InterviewRoomPage() {
     try {
       const res = await interview.answer(sessionId, submitted);
       if (res.data.interviewEnded) {
-        router.push(`/history/${sessionId}`);
+        clearPauseState(sessionId);
+        setFinalFeedback(res.data.betterAnswer || 'Thank you for completing the interview.');
       } else {
         await load();
       }
@@ -671,7 +674,7 @@ export default function InterviewRoomPage() {
               </StageButton>
             </>
           ) : (
-            <Button variant="primary" onClick={() => router.push('/history')}>
+            <Button variant="primary" onClick={() => router.push(`/history/${sessionId}`)}>
               View Full Report
             </Button>
           )}
@@ -745,9 +748,9 @@ export default function InterviewRoomPage() {
                   <BetterAnswer betterAnswer={item.betterAnswer} />
                   {item.analytics && (
                     <div className="flex flex-wrap justify-end gap-1.5 pt-1">
-                      {Object.entries(item.analytics).map(([key, val]) => (
+                      {Object.entries(item.analytics).filter(([, val]) => val != null).map(([key, val]) => (
                         <span key={key} className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700">
-                          {key}: <strong>{val}</strong>
+                          {String(key).replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase()).trim()}: <strong>{val}</strong>
                         </span>
                       ))}
                     </div>
@@ -798,13 +801,24 @@ export default function InterviewRoomPage() {
 
           {/* Completed end state */}
           {isCompleted && (
-            <div className="text-center py-4">
-              <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/70 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                </svg>
-                This interview has been completed.
+            <div className="space-y-3 py-2">
+              <div className="text-center">
+                <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/70 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                  </svg>
+                  Interview completed
+                </div>
               </div>
+              {finalFeedback && (
+                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+                  <p className="text-[11px] font-bold text-slate-400 dark:text-slate-500 mb-1">AI Interviewer ? Closing feedback</p>
+                  <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-wrap">{finalFeedback}</p>
+                  <div className="mt-4">
+                    <Button variant="primary" size="sm" onClick={() => router.push(`/history/${sessionId}`)}>View Details</Button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

@@ -23,7 +23,6 @@ const METRIC_LABELS = {
   technicalKnowledge: 'Tech Knowledge', technicalCorrectness: 'Correctness', problemSolving: 'Problem Solving', practicalApplication: 'Practical Application', criticalThinkingTradeoffs: 'Tradeoffs',
   logicalReasoning: 'Logical Reasoning', quantitativeReasoning: 'Quantitative', problemSolvingApproach: 'PS Approach', accuracy: 'Accuracy', analyticalThinking: 'Analytical Thinking',
   projectOwnership: 'Project Ownership', technicalUnderstanding: 'Tech Understanding', resumeProblemSolving: 'Project Problem Solving', technicalDecisionMaking: 'Decision Making', projectImpactContribution: 'Impact',
-  technology: 'Technology', criticalThinking: 'Critical Thinking', leadership: 'Leadership', professionalism: 'Professionalism', confidence: 'Confidence', speed: 'Speed',
 };
 const CATEGORY_ORDER = ['TECHNICAL', 'HR', 'APTITUDE', 'RESUME'];
 const CATEGORY_LABELS = { TECHNICAL: 'Technical', HR: 'HR', APTITUDE: 'Aptitude', RESUME: 'Resume' };
@@ -34,7 +33,8 @@ const COLOR_B = '#10b981'; // emerald
 const toScore = (value) => Math.round(Number(value) || 0);
 
 function metricOrder(rowA, rowB) {
-  const keys = [...new Set([...(Object.keys(rowA?.criterionScores || {})), ...(Object.keys(rowB?.criterionScores || {}))])];
+  const allowed = new Set(Object.keys(METRIC_LABELS));
+  const keys = [...new Set([...(Object.keys(rowA?.criterionScores || {})), ...(Object.keys(rowB?.criterionScores || {}))])].filter((k) => allowed.has(k));
   return keys.length ? keys : Object.keys(METRIC_LABELS);
 }
 function rankedMetrics(row, keys) {

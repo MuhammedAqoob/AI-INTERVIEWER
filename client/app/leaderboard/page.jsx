@@ -266,8 +266,7 @@ export default function LeaderboardPage() {
                             )}
                           </p>
                           <p className="text-[10px] text-slate-400 dark:text-slate-500">
-                            {row.criteriaCovered}/10 criteria · Tech {row.categoryScores?.TECHNICAL ?? '—'} · HR {row.categoryScores?.HR ?? '—'} · Apt {row.categoryScores?.APTITUDE ?? '—'}
-                          </p>
+                            {row.criteriaCovered}/{row.criteriaTotal || 20} criteria ? Tech {row.categoryScores?.TECHNICAL ?? '?'} ? HR {row.categoryScores?.HR ?? '?'} ? Apt {row.categoryScores?.APTITUDE ?? '?'} ? Resume {row.categoryScores?.RESUME ?? '?'}</p>
                         </div>
                       </div>
 
