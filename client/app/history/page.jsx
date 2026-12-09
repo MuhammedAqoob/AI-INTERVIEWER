@@ -144,56 +144,56 @@ function HistorySessionCard({ session, onDelete, onViewDetails, onRetake, deleti
       <div className="p-5">
         {/* Top row: badges + score */}
         <div className="flex items-start justify-between gap-4 mb-3">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             {/* Type icon + badge */}
-            <div className="flex items-center gap-1.5">
-              <span className="text-slate-400 dark:text-slate-500">{TYPE_ICONS[session.interviewType]}</span>
-              <Badge variant={session.interviewType === 'TECHNICAL' ? 'brand' : session.interviewType === 'HR' ? 'info' : session.interviewType === 'APTITUDE' ? 'warning' : 'success'} className="text-[10px]">
+            <div className="flex items-center gap-2">
+              <span className="text-slate-500 dark:text-slate-400">{TYPE_ICONS[session.interviewType]}</span>
+              <Badge variant={session.interviewType === 'TECHNICAL' ? 'brand' : session.interviewType === 'HR' ? 'info' : session.interviewType === 'APTITUDE' ? 'warning' : 'success'} className="text-[11px] sm:text-xs px-2 py-0.5">
                 {session.interviewType}
               </Badge>
             </div>
             {session.branch && (
-              <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+              <span className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300">
                 {titleCase(session.branch)}
               </span>
             )}
             {session.difficulty && (
-              <Badge variant={session.difficulty === 'EASY' ? 'success' : session.difficulty === 'MEDIUM' ? 'warning' : 'danger'} className="text-[10px]">
+              <Badge variant={session.difficulty === 'EASY' ? 'success' : session.difficulty === 'MEDIUM' ? 'warning' : 'danger'} className="text-[11px] sm:text-xs px-2 py-0.5">
                 {session.difficulty}
               </Badge>
             )}
             {/* Status badge */}
-            <Badge variant={status.variant} className="text-[10px]">{status.label}</Badge>
+            <Badge variant={status.variant} className="text-[11px] sm:text-xs px-2 py-0.5">{status.label}</Badge>
           </div>
 
           {/* Score */}
           {hasScore && (
             <div className="text-right flex-shrink-0">
-              <p className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100 leading-none">{session.overallAverage}</p>
-              <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">avg score</p>
+              <p className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100 leading-none">{session.overallAverage}</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">avg score</p>
             </div>
           )}
         </div>
 
         {/* Middle: details */}
-        <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400 mb-4">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs sm:text-sm text-slate-600 dark:text-slate-300 mb-4">
           {typeof session.turnCount === 'number' && (
-            <span className="flex items-center gap-1">
-              <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <span className="flex items-center gap-1.5 font-medium">
+              <svg className="w-4 h-4 text-slate-500 dark:text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zM3.75 12h.007v.008H3.75V12zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm-.375 5.25h.007v.008H3.75v-.008zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
               </svg>
               {session.turnCount} answered
             </span>
           )}
           {typeof session.analyticsSamples === 'number' && session.analyticsSamples > 0 && (
-            <span className="flex items-center gap-1">
-              <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <span className="flex items-center gap-1.5 font-medium">
+              <svg className="w-4 h-4 text-slate-500 dark:text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75z" />
               </svg>
               {session.analyticsSamples} evaluated
             </span>
           )}
-          <span className="flex items-center gap-1">
+          <span className="flex items-center gap-1.5">
             {Icons.clock}
             {formatDate(session.createdAt || session.startedAt)}
           </span>
@@ -222,9 +222,11 @@ function HistorySessionCard({ session, onDelete, onViewDetails, onRetake, deleti
               size="sm"
               loading={deleting}
               onClick={() => onDelete(id)}
-              className="text-slate-400 hover:text-rose-600 dark:hover:text-rose-400"
+              className="!text-rose-600 hover:!text-rose-700 hover:bg-rose-50 dark:!text-rose-400 dark:hover:!text-rose-300 dark:hover:bg-rose-950/40"
+              aria-label="Delete session"
             >
               {Icons.trash}
+              <span className="hidden sm:inline ml-1">Delete</span>
             </Button>
           </div>
         </div>
@@ -322,7 +324,7 @@ export default function HistoryPage() {
         {/* ─── 1. Page Header ─── */}
         <section className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
           <div>
-            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
               Interview History
             </h1>
             <p className="text-sm sm:text-base text-slate-500 dark:text-slate-400 mt-1">
@@ -358,31 +360,31 @@ export default function HistoryPage() {
           </section>
         ) : summary.hasData && (
           <section className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-4 shadow-sm">
-              <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Total</p>
-              <p className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">{summary.total}</p>
-              <p className="text-[10px] text-slate-400 dark:text-slate-500">sessions</p>
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-4 sm:p-5 shadow-sm">
+              <p className="text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Total</p>
+              <p className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">{summary.total}</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">sessions</p>
             </div>
-            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-4 shadow-sm">
-              <div className="flex items-center justify-between mb-1">
-                <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Completed</p>
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-4 sm:p-5 shadow-sm">
+              <div className="flex items-center justify-between mb-1.5">
+                <p className="text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Completed</p>
                 <span className="text-emerald-500 dark:text-emerald-400">{Icons.check}</span>
               </div>
-              <p className="text-2xl font-extrabold tracking-tight text-emerald-600 dark:text-emerald-400">{summary.completed}</p>
-              <p className="text-[10px] text-slate-400 dark:text-slate-500">finished</p>
+              <p className="text-2xl sm:text-3xl font-extrabold tracking-tight text-emerald-600 dark:text-emerald-400">{summary.completed}</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">finished</p>
             </div>
-            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-4 shadow-sm">
-              <div className="flex items-center justify-between mb-1">
-                <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">In Progress</p>
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-4 sm:p-5 shadow-sm">
+              <div className="flex items-center justify-between mb-1.5">
+                <p className="text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">In Progress</p>
                 <span className="text-brand-500 dark:text-brand-400">{Icons.clock}</span>
               </div>
-              <p className="text-2xl font-extrabold tracking-tight text-brand-600 dark:text-brand-400">{summary.inProgress}</p>
-              <p className="text-[10px] text-slate-400 dark:text-slate-500">active / paused</p>
+              <p className="text-2xl sm:text-3xl font-extrabold tracking-tight text-brand-600 dark:text-brand-400">{summary.inProgress}</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">active / paused</p>
             </div>
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-4 shadow-sm">
-              <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Avg Score</p>
-              <p className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">{summary.avgScore || '—'}</p>
-              <p className="text-[10px] text-slate-400 dark:text-slate-500">completed sessions</p>
+              <p className="text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Avg Score</p>
+              <p className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">{summary.avgScore || '—'}</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">completed sessions</p>
             </div>
           </section>
         )}
@@ -419,7 +421,7 @@ export default function HistoryPage() {
         ) : status === 'pending' ? (
           <div className="py-16 flex flex-col items-center justify-center gap-3" aria-busy="true" aria-label="Checking your session">
             <Spinner className="w-5 h-5 text-brand-600 dark:text-brand-400" />
-            <p className="text-sm font-medium text-slate-500 dark:text-slate-400">Checking your session…</p>
+            <p className="text-base font-medium text-slate-500 dark:text-slate-400">Checking your session…</p>
           </div>
         ) : loading ? (
           <div className="space-y-3" aria-busy="true" aria-label="Loading your history">

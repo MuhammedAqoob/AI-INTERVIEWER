@@ -137,7 +137,13 @@ export default function LeaderboardPage() {
           </div>
           <div className="flex items-center gap-3 flex-wrap">
             {rows.length >= 2 && (
-              <Button variant="primary" size="sm" onClick={() => openCompare(null)} icon={Icons.compare}>
+              <Button
+                variant="primary"
+                size="md"
+                onClick={() => openCompare(null)}
+                icon={Icons.compare}
+                className="shadow-sm shadow-brand-500/20"
+              >
                 Compare
               </Button>
             )}
@@ -214,14 +220,14 @@ export default function LeaderboardPage() {
                       {/* Name */}
                       <p className={`text-sm font-bold text-center truncate max-w-full ${isCurrent ? 'text-brand-600 dark:text-brand-400' : 'text-slate-900 dark:text-slate-100'}`}>
                         {row.username}
-                        {isCurrent && <span className="text-[10px] ml-1 text-brand-600 dark:text-brand-400">(You)</span>}
+                        {isCurrent && <span className="text-xs ml-1 text-brand-600 dark:text-brand-400">(You)</span>}
                       </p>
 
                       {/* Score */}
                       <p className={`text-2xl font-black mt-1 ${medal.scoreColor}`}>
                         {row.averageScore}
                       </p>
-                      <p className="text-[10px] text-slate-400 dark:text-slate-500">avg score</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">avg score</p>
                     </div>
                   );
                 })}
@@ -260,13 +266,14 @@ export default function LeaderboardPage() {
                           <p className={`text-sm font-bold truncate ${isCurrent ? 'text-brand-600 dark:text-brand-400' : 'text-slate-900 dark:text-slate-100'}`}>
                             {row.username}
                             {isCurrent && (
-                              <span className="ml-2 text-[10px] font-semibold text-brand-700 bg-brand-100 dark:bg-brand-950 dark:text-brand-300 px-2 py-0.5 rounded-full">
+                              <span className="ml-2 text-xs font-semibold text-brand-700 bg-brand-100 dark:bg-brand-950 dark:text-brand-300 px-2 py-0.5 rounded-full">
                                 You
                               </span>
                             )}
                           </p>
-                          <p className="text-[10px] text-slate-400 dark:text-slate-500">
-                            {row.criteriaCovered}/{row.criteriaTotal || 20} criteria ? Tech {row.categoryScores?.TECHNICAL ?? '?'} ? HR {row.categoryScores?.HR ?? '?'} ? Apt {row.categoryScores?.APTITUDE ?? '?'} ? Resume {row.categoryScores?.RESUME ?? '?'}</p>
+                          <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                            {row.criteriaCovered}/{row.criteriaTotal || 20} criteria · Tech {row.categoryScores?.TECHNICAL ?? '—'} · HR {row.categoryScores?.HR ?? '—'} · Apt {row.categoryScores?.APTITUDE ?? '—'} · Resume {row.categoryScores?.RESUME ?? '—'}
+                          </p>
                         </div>
                       </div>
 
@@ -276,14 +283,14 @@ export default function LeaderboardPage() {
                           type="button"
                           onClick={() => openCompare(row.username)}
                           aria-label={`Compare with ${row.username}`}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm shadow-brand-500/20 transition-colors"
                         >
                           {Icons.compare}
                           <span className="hidden sm:inline">Compare</span>
                         </button>
-                        <div className="text-right flex-shrink-0">
-                          <p className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-slate-100">{row.averageScore}</p>
-                          <p className="text-[10px] text-slate-400 dark:text-slate-500">avg</p>
+                        <div className="text-right flex-shrink-0 min-w-[4.5rem]">
+                          <p className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">{row.averageScore}</p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">avg</p>
                         </div>
                       </div>
                     </div>

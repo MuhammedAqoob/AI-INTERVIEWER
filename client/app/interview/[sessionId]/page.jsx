@@ -205,52 +205,16 @@ function AiAvatar() {
   );
 }
 
-// Radial voice visualizer: a gradient orb ringed by bars that pulse while
-// speech synthesis or speech recognition is active.
-const BAR_COUNT = 60;
-const BAR_ANGLE = 360 / BAR_COUNT;
-
-function VoiceVisualizer({ active }) {
-  const bars = [];
-  for (let i = 0; i < BAR_COUNT; i += 1) {
-    bars.push(
-      <div key={i} className="absolute inset-0" style={{ transform: `rotate(${i * BAR_ANGLE}deg)` }}>
-        <span
-          className={`voice-bar absolute rounded-full ${
-            active ? 'voice-bar--active bg-brand-500/70 dark:bg-brand-400/60' : 'bg-slate-300/80 dark:bg-slate-700/70'
-          }`}
-          style={{
-            left: 'calc(50% - 1.5px)',
-            top: '8px',
-            width: '3px',
-            height: '56px',
-            '--bar-delay': `${((i % 15) * 0.06).toFixed(2)}s`,
-            '--bar-dur': `${(0.7 + (i % 5) * 0.08).toFixed(2)}s`,
-          }}
-        />
-      </div>
-    );
-  }
-
+// Siri-like circular fluid voice visualizer.
+function VoiceVisualizer({ active, label = 'AI' }) {
   return (
-    <div className="relative flex items-center justify-center w-20 h-20 sm:w-56 sm:h-56 lg:w-72 lg:h-72">
-      <div className="absolute inset-0 hidden sm:block">{bars}</div>
-
-      {/* Ripples — visible on every size, incl. mobile where the bars are hidden */}
-      {active && (
-        <>
-          <span className="absolute w-16 h-16 sm:w-36 sm:h-36 lg:w-40 lg:h-40 rounded-full border-2 border-brand-500/50 fx-ripple" />
-          <span className="absolute w-16 h-16 sm:w-36 sm:h-36 lg:w-40 lg:h-40 rounded-full border-2 border-brand-400/40 fx-ripple [animation-delay:0.9s]" />
-        </>
-      )}
-
-      <div
-        className={`relative w-16 h-16 sm:w-36 sm:h-36 lg:w-40 lg:h-40 rounded-full bg-gradient-to-br from-brand-500 to-brand-700 shadow-[0_0_60px_-10px_rgba(37,99,235,0.65)] flex items-center justify-center transition-transform duration-500 ${
-          active ? 'fx-orb scale-105' : 'scale-100'
-        }`}
-      >
-        <div className="absolute inset-2 rounded-full bg-white/10 blur-md" />
-        <span className="relative text-white/90 font-black text-lg tracking-wide">AI</span>
+    <div className="relative flex items-center justify-center w-28 h-28 sm:w-72 sm:h-72 lg:w-80 lg:h-80">
+      <div className={`siri-orb ${active ? 'siri-orb--active' : ''}`} aria-hidden="true">
+        <span className="siri-layer siri-layer--glow" />
+        <span className="siri-layer siri-layer--a" />
+        <span className="siri-layer siri-layer--b" />
+        <span className="siri-layer siri-layer--c" />
+        <span className="siri-core">{label}</span>
       </div>
     </div>
   );

@@ -32,6 +32,25 @@ const COLOR_B = '#10b981'; // emerald
 
 const toScore = (value) => Math.round(Number(value) || 0);
 
+function RadarTick({ payload, x, y, cx, cy, fill }) {
+  const dx = (x || 0) - (cx || 0);
+  const dy = (y || 0) - (cy || 0);
+  const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+  const pull = 0.72;
+  const nx = (cx || 0) + dx * pull;
+  const ny = (cy || 0) + dy * pull;
+  const label = String((payload && payload.value) || '');
+  const words = label.split(' ').filter(Boolean);
+  const lines = words.length > 2 ? [words.slice(0, 2).join(' '), words.slice(2).join(' ')] : [label];
+  return (
+    <text x={nx} y={ny} textAnchor="middle" fill={fill} fontSize={9} fontWeight={600}>
+      {lines.map((line, i) => (
+        <tspan key={i} x={nx} dy={i === 0 ? (lines.length > 1 ? '-0.3em' : '0.35em') : '1.05em'}>{line}</tspan>
+      ))}
+    </text>
+  );
+}
+
 function metricOrder(rowA, rowB) {
   const allowed = new Set(Object.keys(METRIC_LABELS));
   const keys = [...new Set([...(Object.keys(rowA?.criterionScores || {})), ...(Object.keys(rowB?.criterionScores || {}))])].filter((k) => allowed.has(k));
@@ -161,10 +180,10 @@ export default function CompareUsers({ rows, currentUser, initialB }) {
           value={aName}
           onChange={(e) => setAName(e.target.value)}
           aria-label="First user"
-          className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
+          className="w-full bg-brand-600 border border-brand-600 rounded-xl px-3 py-2.5 text-sm font-semibold text-white shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-400/50 cursor-pointer"
         >
           {usernames.map((u) => (
-            <option key={u} value={u}>{u}{u === currentUser ? ' (You)' : ''}</option>
+            <option key={u} value={u} className="text-slate-900 bg-white">{u}{u === currentUser ? ' (You)' : ''}</option>
           ))}
         </select>
         <span className="text-[11px] font-black text-slate-400 dark:text-slate-500">VS</span>
@@ -172,10 +191,10 @@ export default function CompareUsers({ rows, currentUser, initialB }) {
           value={bName}
           onChange={(e) => setBName(e.target.value)}
           aria-label="Second user"
-          className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
+          className="w-full bg-brand-600 border border-brand-600 rounded-xl px-3 py-2.5 text-sm font-semibold text-white shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-400/50 cursor-pointer"
         >
           {usernames.map((u) => (
-            <option key={u} value={u}>{u}{u === currentUser ? ' (You)' : ''}</option>
+            <option key={u} value={u} className="text-slate-900 bg-white">{u}{u === currentUser ? ' (You)' : ''}</option>
           ))}
         </select>
       </div>
@@ -211,23 +230,24 @@ export default function CompareUsers({ rows, currentUser, initialB }) {
       </div>
 
       {/* Spider / radar */}
-      <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 p-4 shadow-sm">
+      <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm">
         <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 mb-1 flex items-center gap-2">
           <span className="w-2 h-2 rounded-full bg-violet-500" />
           Skill Radar
         </h3>
-        <p className="text-[11px] text-slate-400 dark:text-slate-500 mb-3">All ten competencies overlaid (0–100)</p>
-        <ResponsiveContainer width="100%" height={340}>
-          <RadarChart data={radarData} outerRadius="70%">
+        <p className="text-[11px] text-slate-400 dark:text-slate-500 mb-3">All 20 criteria overlaid (0?100). Names are placed inside the chart area for readability.</p>
+        <ResponsiveContainer width="100%" height={500}>
+          <RadarChart data={radarData} outerRadius="84%" cx="50%" cy="52%">
             <PolarGrid stroke={gridColor} />
-            <PolarAngleAxis dataKey="metric" tick={{ fontSize: 10, fill: textColor }} />
-            <PolarRadiusAxis angle={90} domain={[0, 100]} tick={{ fontSize: 9, fill: textColor }} stroke={gridColor} />
-            <Radar name={rowA.username} dataKey="a" stroke={COLOR_A} fill={COLOR_A} fillOpacity={0.35} />
-            <Radar name={rowB.username} dataKey="b" stroke={COLOR_B} fill={COLOR_B} fillOpacity={0.35} />
+            <PolarAngleAxis dataKey="metric" tick={<RadarTick fill={textColor} />} />
+            <PolarRadiusAxis angle={90} domain={[0, 100]} tick={{ fontSize: 10, fill: textColor }} stroke={gridColor} tickCount={6} />
+            <Radar name={rowA.username} dataKey="a" stroke={COLOR_A} fill={COLOR_A} fillOpacity={0.28} />
+            <Radar name={rowB.username} dataKey="b" stroke={COLOR_B} fill={COLOR_B} fillOpacity={0.28} />
             <Legend wrapperStyle={{ fontSize: 12, color: textColor }} />
             <Tooltip contentStyle={tooltipStyle} />
           </RadarChart>
         </ResponsiveContainer>
+        <p className="mt-2 text-[10px] text-slate-400 dark:text-slate-500">Tip: hover points for exact values.</p>
       </div>
 
       {/* Strengths / weaknesses */}

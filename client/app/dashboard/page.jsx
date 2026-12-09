@@ -411,10 +411,10 @@ export default function DashboardPage() {
                     {Icons.clock}
                   </div>
                 </div>
-                <p className="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
+                <p className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
                   {stats.interviewsRemainingToday ?? 5}
                 </p>
-                <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">daily limit</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">daily limit</p>
               </div>
 
               <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-5 shadow-sm">
@@ -424,10 +424,10 @@ export default function DashboardPage() {
                     {Icons.check}
                   </div>
                 </div>
-                <p className="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
+                <p className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
                   {stats.completedInterviews ?? 0}
                 </p>
-                <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">finished sessions</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">finished sessions</p>
               </div>
 
               <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-5 shadow-sm">
@@ -437,10 +437,10 @@ export default function DashboardPage() {
                     {Icons.chart}
                   </div>
                 </div>
-                <p className="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
+                <p className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
                   {hasData ? overallScore : '—'}
                 </p>
-                <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">current performance</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">current performance</p>
               </div>
             </section>
 
@@ -489,7 +489,7 @@ export default function DashboardPage() {
                     <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-5 shadow-sm">
                       <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-3">Overall</p>
                       <p className="text-4xl font-extrabold tracking-tight text-brand-600 dark:text-brand-400">{hasData ? overallScore : '?'}</p>
-                      <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">evidenced criteria only</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">evidenced criteria only</p>
                       <ProgressBar value={overallScore} color="brand" className="mt-3" />
                     </div>
 
@@ -504,7 +504,7 @@ export default function DashboardPage() {
                             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{type}</p>
                           </div>
                           <p className="text-4xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">{hasScore ? score : '?'}</p>
-                          <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">{hasScore ? 'out of 100' : 'No evidence yet'}</p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{hasScore ? 'out of 100' : 'No evidence yet'}</p>
                           <ProgressBar value={hasScore ? score : 0} color={colorMap[type]} className="mt-3" />
                         </div>
                       );
@@ -587,8 +587,8 @@ export default function DashboardPage() {
                           <div className="text-slate-400 dark:text-slate-500">{TYPE_ICONS[item.type]}</div>
                           <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">{item.label}</span>
                         </div>
-                        <p className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">{item.count}</p>
-                        <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">sessions</p>
+                        <p className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">{item.count}</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">sessions</p>
                       </div>
                     ))}
                   </div>
@@ -664,7 +664,7 @@ export default function DashboardPage() {
                             </div>
                             <div className="text-right flex-shrink-0">
                               <p className="text-sm font-extrabold text-slate-900 dark:text-slate-100">{session.overallAverage ?? '—'}</p>
-                              <p className="text-[10px] text-slate-400 dark:text-slate-500">avg score</p>
+                              <p className="text-xs text-slate-500 dark:text-slate-400">avg score</p>
                             </div>
                           </div>
                         );
