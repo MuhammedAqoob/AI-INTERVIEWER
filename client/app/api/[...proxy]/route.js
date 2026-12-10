@@ -5,7 +5,11 @@ const SESSION_MAX_AGE = 7 * 24 * 60 * 60; // 7 days — matches JWT expiry
 
 const SESSION_COOKIE = {
   httpOnly: true,
-  secure: process.env.NODE_ENV === 'production',
+  secure: (process.env.COOKIE_SECURE === 'true'
+    ? true
+    : process.env.COOKIE_SECURE === 'false'
+      ? false
+      : process.env.NODE_ENV === 'production'),
   sameSite: 'lax',
   path: '/',
   maxAge: SESSION_MAX_AGE,

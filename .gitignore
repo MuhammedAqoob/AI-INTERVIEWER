@@ -25,3 +25,6 @@ Thumbs.db
 
 # local testing
 server/client.rest
+# local docker env
+.env.docker
+.env.docker.local

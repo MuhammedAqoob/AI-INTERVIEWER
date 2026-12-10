@@ -1,9 +1,15 @@
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const { PDFParse } = require('pdf-parse');
 const Tesseract = require('tesseract.js');
 const aiProvider = require('./ai');
 const AppError = require('../utils/AppError');
 
 const MIN_TEXT_LENGTH = 50;
+const TESSERACT_LANG = 'eng';
+const TESSERACT_LANG_PATH = path.resolve(__dirname, '..', '..');
+const TESSERACT_CACHE_PATH = path.join(os.tmpdir(), 'ai-interviewer-tesseract');
 
 function cleanText(text) {
   return text
@@ -25,8 +31,22 @@ async function extractFromPdf(buffer) {
   }
 }
 
+function assertLocalTesseractAssets() {
+  const trainedDataPath = path.join(TESSERACT_LANG_PATH, `${TESSERACT_LANG}.traineddata`);
+  if (!fs.existsSync(trainedDataPath)) {
+    throw new AppError('Resume OCR language data is unavailable on the server.', 500);
+  }
+}
+
 async function extractFromImage(buffer) {
-  const { data } = await Tesseract.recognize(buffer, 'eng', {});
+  assertLocalTesseractAssets();
+  fs.mkdirSync(TESSERACT_CACHE_PATH, { recursive: true });
+
+  const { data } = await Tesseract.recognize(buffer, TESSERACT_LANG, {
+    langPath: TESSERACT_LANG_PATH,
+    cachePath: TESSERACT_CACHE_PATH,
+    gzip: false,
+  });
   return cleanText(data.text || '');
 }
 

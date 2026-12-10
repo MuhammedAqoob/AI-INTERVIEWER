@@ -1,7 +1,7 @@
 const prisma = require('../config/database');
 const { hashPassword, comparePassword } = require('../utils/password');
 const { generateToken } = require('../utils/jwt');
-const { cookieOptions } = require('../config/jwt');
+const { cookieOptions, clearCookieOptions } = require('../config/jwt');
 
 
 
@@ -150,11 +150,7 @@ async function login(req, res, next) {
  * POST /api/auth/logout
  */
 function logout(req, res) {
-  res.clearCookie('token', {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-  });
+  res.clearCookie('token', clearCookieOptions);
 
   res.status(200).json({
     success: true,

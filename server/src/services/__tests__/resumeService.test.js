@@ -41,7 +41,17 @@ describe('resumeService.extractText', () => {
   test('extracts text from an image via OCR', async () => {
     const text = await extractText(Buffer.from('png'), 'image/png');
 
-    expect(Tesseract.recognize).toHaveBeenCalledWith(expect.any(Buffer), 'eng', {});
+    expect(Tesseract.recognize).toHaveBeenCalledTimes(1);
+    const [imageArg, langArg, optionsArg] = Tesseract.recognize.mock.calls[0];
+    expect(Buffer.isBuffer(imageArg)).toBe(true);
+    expect(langArg).toBe('eng');
+    expect(optionsArg).toEqual(expect.objectContaining({
+      langPath: expect.any(String),
+      cachePath: expect.any(String),
+      gzip: false,
+    }));
+    expect(optionsArg.langPath).toEqual(expect.stringContaining('server'));
+    expect(optionsArg.cachePath).toEqual(expect.stringContaining('ai-interviewer-tesseract'));
     expect(text).toContain('Mocked OCR text');
   });
 
