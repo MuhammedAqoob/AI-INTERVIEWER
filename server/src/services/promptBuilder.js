@@ -204,8 +204,11 @@ function buildJsonShape(interviewType, isFinal) {
     "followUpUsed": <true|false for the current criterion after this turn>
   }`
     : '';
+  const betterAnswerShape = isFinal
+    ? '"betterAnswer": "<short closing message only (1-2 sentences): thank the candidate and confirm the interview is complete; optional brief warm good-luck note; no answer rewrite, no recap, no lecture>"'
+    : '"betterAnswer": "<a stronger version of the candidate\'s answer - must preserve their real meaning, never invent experiences they didn\'t mention>"';
   return `{
-  "betterAnswer": "<a stronger version of the candidate's answer - must preserve their real meaning, never invent experiences they didn't mention>",
+  ${betterAnswerShape},
   "nextQuestion": ${isFinal ? 'null' : '{ "content": "<warm reaction + next question as one natural message>", "difficulty": "EASY" | "MEDIUM" | "HARD" }'},
   "updatedSummary": "<concise rolling summary for next turn, <= 150 words>"${hrMeta},
   "analytics": { "<only assessed criterion key>": <integer 0-100> }
@@ -246,14 +249,20 @@ ${CANDIDATE_HANDLING}
 
 ${buildStrategyBlock(interviewType, stateForPrompt)}
 
-BETTER ANSWER:
+${isFinal
+  ? `CLOSING MESSAGE (final turn only):
+"betterAnswer" is NOT an answer rewrite on the final turn.
+- Return a short closing message only (1-2 sentences max).
+- Thank the candidate for participating and clearly confirm the interview is complete.
+- Optionally add one brief warm good-luck note.
+- Do NOT provide a model answer, do NOT rewrite or improve the candidate's last answer, do NOT recap the question, and do NOT lecture.`
+  : `BETTER ANSWER:
 The appropriate, interview-quality answer to the current question — what a strong candidate would actually say.
 - If the candidate's answer is correct or close to correct: refine and polish their answer, keeping their point and voice. Do not contradict or replace a valid answer.
 - If the candidate's answer is wrong, vague, or missing (including "I don't know"): provide the correct/suitable answer to the question directly. Do not echo their wrong or empty response.
 - For hostile/offensive input, write a calm, professional answer to the question.
 - Keep it concise (a few sentences). Do not turn it into feedback or a lecture about their answer.
-- On the FINAL question only: ignore the long-answer format above. Return a short closing message only (1-2 sentences max), e.g. "Thanks for participating — that completes the interview." Optionally add one brief warm note. No full model answer, no recap, no lecture.
-- BetterAnswer must NOT invent personal experiences, achievements, metrics, tools, or behaviors the candidate never claimed.
+- BetterAnswer must NOT invent personal experiences, achievements, metrics, tools, or behaviors the candidate never claimed.`}
 
 NEXT QUESTION:
 The nextQuestion.content is the FULL text you say to the candidate. It should contain your natural reaction to their answer PLUS the next question, combined into one message.
