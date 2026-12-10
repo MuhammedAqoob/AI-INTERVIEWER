@@ -190,6 +190,101 @@ describe('interviewService.getSessionsForUser', () => {
   });
 });
 
+
+describe('interviewService.pause/resume', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    prisma.$transaction.mockImplementation((fn) => fn(prisma));
+    prisma.interviewSession.updateMany.mockResolvedValue({ count: 1 });
+  });
+
+  test('pause sets pausedAt and increments revision atomically', async () => {
+    const active = session({ status: 'ACTIVE', revision: 3, pausedAt: null, accumulatedPauseMs: 1000 });
+    prisma.interviewSession.findUnique.mockReset();
+    prisma.interviewSession.findUnique
+      .mockResolvedValueOnce(active) // owned()
+      .mockResolvedValueOnce({ ...active, status: 'PAUSED', pausedAt: new Date(), accumulatedPauseMs: 1000, revision: 4 }); // read after update
+    const { pause } = require('../interviewService');
+    const result = await pause(1, 's1');
+    const call = prisma.interviewSession.updateMany.mock.calls[0][0];
+    expect(call.where).toMatchObject({ id: 's1', userId: 1, status: 'ACTIVE', revision: 3, answerClaimToken: null, pausedAt: null });
+    expect(call.data.status).toBe('PAUSED');
+    expect(call.data.pausedAt).toBeInstanceOf(Date);
+    expect(call.data.revision).toEqual({ increment: 1 });
+    expect(call.data.accumulatedPauseMs).toBeUndefined();
+    expect(result.status).toBe('PAUSED');
+    expect(result.accumulatedPauseMs).toBe(1000);
+  });
+
+  test('pause rejects when another process changed state', async () => {
+    const active = session({ status: 'ACTIVE', revision: 1 });
+    prisma.interviewSession.findUnique.mockReset();
+    prisma.interviewSession.findUnique.mockResolvedValueOnce(active);
+    prisma.interviewSession.updateMany.mockResolvedValue({ count: 0 });
+    const { pause } = require('../interviewService');
+    await expect(pause(1, 's1')).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  test('resume folds pause duration once using original pausedAt condition', async () => {
+    const pausedAt = new Date(Date.now() - 30000);
+    const paused = session({ status: 'PAUSED', pausedAt, accumulatedPauseMs: 2000, revision: 7 });
+    prisma.interviewSession.findUnique.mockReset();
+    prisma.interviewSession.findUnique
+      .mockResolvedValueOnce(paused) // owned()
+      .mockResolvedValueOnce(paused) // tx current
+      .mockResolvedValueOnce({ ...paused, status: 'ACTIVE', pausedAt: null, accumulatedPauseMs: 32000, revision: 8 }) // after update
+      .mockResolvedValueOnce({ ...paused, status: 'ACTIVE', pausedAt: null, accumulatedPauseMs: 32000, revision: 8, answers: [] }); // owned() for serialize
+    const { resume } = require('../interviewService');
+    const result = await resume(1, 's1');
+    const call = prisma.interviewSession.updateMany.mock.calls[0][0];
+    expect(call.where).toMatchObject({ id: 's1', userId: 1, status: 'PAUSED', revision: 7, pausedAt, answerClaimToken: null });
+    expect(call.data.status).toBe('ACTIVE');
+    expect(call.data.pausedAt).toBeNull();
+    expect(call.data.accumulatedPauseMs).toBeGreaterThanOrEqual(32000 - 2000);
+    expect(result.status).toBe('ACTIVE');
+    expect(result.pausedAt).toBeNull();
+  });
+
+  test('resume is idempotent when session is already active', async () => {
+    const active = session({ status: 'ACTIVE', pausedAt: null, accumulatedPauseMs: 5000, revision: 2 });
+    prisma.interviewSession.findUnique.mockReset();
+    prisma.interviewSession.findUnique.mockResolvedValueOnce(active);
+    const { resume } = require('../interviewService');
+    const result = await resume(1, 's1');
+    expect(prisma.interviewSession.updateMany).not.toHaveBeenCalled();
+    expect(result.status).toBe('ACTIVE');
+    expect(result.accumulatedPauseMs).toBe(5000);
+  });
+
+  test('resume rejects concurrent double-count when conditional update loses race', async () => {
+    const pausedAt = new Date(Date.now() - 30000);
+    const paused = session({ status: 'PAUSED', pausedAt, accumulatedPauseMs: 2000, revision: 7 });
+    prisma.interviewSession.findUnique.mockReset();
+    prisma.interviewSession.findUnique
+      .mockResolvedValueOnce(paused) // owned()
+      .mockResolvedValueOnce(paused); // tx current
+    prisma.interviewSession.updateMany.mockResolvedValue({ count: 0 });
+    const { resume } = require('../interviewService');
+    await expect(resume(1, 's1')).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  test('resume handles legacy paused session with unknown pausedAt without fabricating duration', async () => {
+    const paused = session({ status: 'PAUSED', pausedAt: null, accumulatedPauseMs: 0, revision: 4 });
+    prisma.interviewSession.findUnique.mockReset();
+    prisma.interviewSession.findUnique
+      .mockResolvedValueOnce(paused) // owned()
+      .mockResolvedValueOnce(paused) // tx current
+      .mockResolvedValueOnce({ ...paused, status: 'ACTIVE', pausedAt: null, accumulatedPauseMs: 0, revision: 5 })
+      .mockResolvedValueOnce({ ...paused, status: 'ACTIVE', pausedAt: null, accumulatedPauseMs: 0, revision: 5, answers: [] });
+    const { resume } = require('../interviewService');
+    const result = await resume(1, 's1');
+    const call = prisma.interviewSession.updateMany.mock.calls[0][0];
+    expect(call.where).toMatchObject({ status: 'PAUSED', revision: 4, pausedAt: null });
+    expect(call.data.accumulatedPauseMs).toBeUndefined();
+    expect(result.pauseDurationUnknown).not.toBe(true);
+    expect(result.accumulatedPauseMs).toBe(0);
+  });
+});
 describe('interviewService.endSession', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -200,38 +295,42 @@ describe('interviewService.endSession', () => {
   });
 
   test('completes an active session immediately without an AI evaluation call', async () => {
+    const active = session({
+      answers: [{ id: 'a1', analytics: { communication: 80, leadership: 70, professionalism: 60, confidence: 50 } }],
+    });
     prisma.interviewSession.findUnique.mockReset();
-    prisma.interviewSession.findUnique.mockResolvedValueOnce(
-      session({
-        answers: [{ id: 'a1', analytics: { communication: 80, leadership: 70, professionalism: 60, confidence: 50 } }],
-      })
-    );
-    prisma.interviewSession.findUnique.mockResolvedValueOnce(session({ status: 'COMPLETED', currentQuestion: null }));
+    prisma.interviewSession.findUnique
+      .mockResolvedValueOnce(active)
+      .mockResolvedValueOnce(active)
+      .mockResolvedValueOnce({ ...active, status: 'COMPLETED', currentQuestion: null, pausedAt: null, accumulatedPauseMs: 0 });
 
     const result = await endSession(1, 's1');
 
     expect(prisma.interviewSession.updateMany).toHaveBeenCalledTimes(1);
-    const where = prisma.interviewSession.updateMany.mock.calls[0][0].where;
-    expect(where.id).toBe('s1');
-    expect(where.status.in).toEqual(['ACTIVE', 'PAUSED']);
-    const data = prisma.interviewSession.updateMany.mock.calls[0][0].data;
-    expect(data.status).toBe('COMPLETED');
-    expect(data.overallSummary).toBeUndefined();
+    const call = prisma.interviewSession.updateMany.mock.calls[0][0];
+    expect(call.where.id).toBe('s1');
+    expect(call.where.status).toBe('ACTIVE');
+    expect(call.data.status).toBe('COMPLETED');
+    expect(call.data.pausedAt).toBeNull();
+    expect(call.data.overallSummary).toBeUndefined();
     expect(result.status).toBe('COMPLETED');
+    expect(result.pausedAt).toBeNull();
+    expect(result.accumulatedPauseMs).toBe(0);
     expect(performanceService.invalidateLeaderboard).toHaveBeenCalledTimes(1);
   });
 
   test('records the force-completed session to the leaderboard exactly once', async () => {
+    const active = session({
+      answers: [
+        { id: 'a1', analytics: { communication: 80, leadership: 70, professionalism: 60, confidence: 50 } },
+        { id: 'a2', analytics: { communication: 60, leadership: 50, professionalism: 40, confidence: 30 } },
+      ],
+    });
     prisma.interviewSession.findUnique.mockReset();
-    prisma.interviewSession.findUnique.mockResolvedValueOnce(
-      session({
-        answers: [
-          { id: 'a1', analytics: { communication: 80, leadership: 70, professionalism: 60, confidence: 50 } },
-          { id: 'a2', analytics: { communication: 60, leadership: 50, professionalism: 40, confidence: 30 } },
-        ],
-      })
-    );
-    prisma.interviewSession.findUnique.mockResolvedValueOnce(session({ status: 'COMPLETED', currentQuestion: null }));
+    prisma.interviewSession.findUnique
+      .mockResolvedValueOnce(active)
+      .mockResolvedValueOnce(active)
+      .mockResolvedValueOnce({ ...active, status: 'COMPLETED', currentQuestion: null, pausedAt: null, accumulatedPauseMs: 0 });
 
     await endSession(1, 's1');
 
@@ -242,9 +341,12 @@ describe('interviewService.endSession', () => {
   });
 
   test('does not record an empty session that was force-completed', async () => {
+    const active = session();
     prisma.interviewSession.findUnique.mockReset();
-    prisma.interviewSession.findUnique.mockResolvedValueOnce(session());
-    prisma.interviewSession.findUnique.mockResolvedValueOnce(session({ status: 'COMPLETED', currentQuestion: null }));
+    prisma.interviewSession.findUnique
+      .mockResolvedValueOnce(active)
+      .mockResolvedValueOnce(active)
+      .mockResolvedValueOnce({ ...active, status: 'COMPLETED', currentQuestion: null, pausedAt: null, accumulatedPauseMs: 0 });
 
     await endSession(1, 's1');
 
@@ -262,8 +364,11 @@ describe('interviewService.endSession', () => {
   });
 
   test('rejects when the session state changed or an answer is in flight', async () => {
+    const active = session();
     prisma.interviewSession.findUnique.mockReset();
-    prisma.interviewSession.findUnique.mockResolvedValue(session());
+    prisma.interviewSession.findUnique
+      .mockResolvedValueOnce(active)
+      .mockResolvedValueOnce(active);
     prisma.interviewSession.updateMany.mockResolvedValue({ count: 0 });
 
     await expect(endSession(1, 's1')).rejects.toMatchObject({ statusCode: 409 });

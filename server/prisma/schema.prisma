@@ -50,6 +50,8 @@ model InterviewSession {
   rollingSummary        String   @default("") @map("rolling_summary") @db.Text
   interviewState        Json?    @map("interview_state")
   resumeSummary         String?  @map("resume_summary") @db.Text
+  pausedAt              DateTime? @map("paused_at") @db.Timestamptz()
+  accumulatedPauseMs    Int      @default(0) @map("accumulated_pause_ms")
   startedAt             DateTime @default(now()) @map("started_at") @db.Timestamptz()
   endedAt               DateTime? @map("ended_at") @db.Timestamptz()
   overallSummary        String?  @map("overall_summary") @db.Text

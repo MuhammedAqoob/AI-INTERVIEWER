@@ -40,7 +40,10 @@ function evidenceSummary(answers, interviewType) {
 }
 function serialize(session, includeAnswers = false, forList = false) {
   const metrics = sessionMetrics(session.answers, session.interviewType);
-  const base = { id: session.id, sessionId: session.id, interviewType: session.interviewType, branch: session.branch, status: session.status, questionLimit: session.questionLimit, currentQuestionNumber: session.currentQuestionNumber, difficulty: session.currentDifficulty, startedAt: session.startedAt, endedAt: session.endedAt, totalQuestions: session.answers?.length || 0, overallAverage: metrics.overallAverage, turnCount: metrics.turnCount, analyticsSamples: metrics.analyticsSamples };
+  const base = { id: session.id, sessionId: session.id, interviewType: session.interviewType, branch: session.branch, status: session.status, questionLimit: session.questionLimit, currentQuestionNumber: session.currentQuestionNumber, difficulty: session.currentDifficulty, startedAt: session.startedAt, endedAt: session.endedAt, pausedAt: session.pausedAt || null, accumulatedPauseMs: Number.isFinite(session.accumulatedPauseMs) ? session.accumulatedPauseMs : 0, totalQuestions: session.answers?.length || 0, overallAverage: metrics.overallAverage, turnCount: metrics.turnCount, analyticsSamples: metrics.analyticsSamples };
+  // Legacy compatibility: sessions paused before pause-tracking migration have no pausedAt.
+  // Their historical pause duration cannot be recovered; do not treat as known-zero.
+  if (session.status === 'PAUSED' && !session.pausedAt) base.pauseDurationUnknown = true;
   if (!forList) {
     base.currentQuestion = session.currentQuestion;
     base.rollingSummary = session.rollingSummary;
@@ -165,14 +168,28 @@ async function submitAnswer(userId, { sessionId, answer }) {
     throw error;
   } finally { processing.delete(sessionId); }
 }
+function pauseDeltaMs(pausedAt, now = Date.now()) {
+  if (!pausedAt) return 0;
+  const started = pausedAt instanceof Date ? pausedAt.getTime() : new Date(pausedAt).getTime();
+  if (!Number.isFinite(started)) return 0;
+  return Math.max(0, now - started);
+}
+
 async function pause(userId, sessionId) {
   const session = await owned(userId, sessionId, true);
-  if (session.status === 'ACTIVE') {
-    const result = await prisma.interviewSession.updateMany({ where: { id: sessionId, userId, status: 'ACTIVE', revision: session.revision || 0, answerClaimToken: null }, data: { status: 'PAUSED', revision: { increment: 1 } } });
-    if (result.count !== 1) throw new AppError('Interview state changed or an answer is being processed.', 409);
-    return serialize(await owned(userId, sessionId, true), true);
+  if (session.status === 'PAUSED') {
+    return serialize(session, true);
   }
-  return serialize(session, true);
+  if (session.status !== 'ACTIVE') {
+    throw new AppError('Only active interviews can be paused.', 409);
+  }
+  const now = new Date();
+  const result = await prisma.interviewSession.updateMany({
+    where: { id: sessionId, userId, status: 'ACTIVE', revision: session.revision || 0, answerClaimToken: null, pausedAt: null },
+    data: { status: 'PAUSED', pausedAt: now, revision: { increment: 1 } },
+  });
+  if (result.count !== 1) throw new AppError('Interview state changed or an answer is being processed.', 409);
+  return serialize(await owned(userId, sessionId, true), true);
 }
 
 async function resume(userId, sessionId) {
@@ -183,9 +200,34 @@ async function resume(userId, sessionId) {
   if (session.status !== 'PAUSED') {
     throw new AppError('Only paused interviews can be continued.', 409);
   }
-  const result = await prisma.interviewSession.updateMany({ where: { id: sessionId, userId, status: 'PAUSED', revision: session.revision || 0, answerClaimToken: null }, data: { status: 'ACTIVE', revision: { increment: 1 } } });
-  if (result.count !== 1) throw new AppError('Interview state changed. Please refresh and try again.', 409);
-  return serialize(await owned(userId, sessionId, true), true);
+  const now = Date.now();
+  const updated = await prisma.$transaction(async (tx) => {
+    const current = await tx.interviewSession.findUnique({ where: { id: sessionId } });
+    if (!current || current.userId !== userId) throw new AppError('Interview session not found.', 404);
+    if (current.status === 'ACTIVE') return current;
+    if (current.status !== 'PAUSED') throw new AppError('Only paused interviews can be continued.', 409);
+    if (current.answerClaimToken) throw new AppError('Interview state changed. Please refresh and try again.', 409);
+
+    // Legacy paused sessions (pre-migration) have pausedAt=null; duration cannot be recovered.
+    if (!current.pausedAt) {
+      const result = await tx.interviewSession.updateMany({
+        where: { id: sessionId, userId, status: 'PAUSED', revision: current.revision || 0, pausedAt: null, answerClaimToken: null },
+        data: { status: 'ACTIVE', pausedAt: null, revision: { increment: 1 } },
+      });
+      if (result.count !== 1) throw new AppError('Interview state changed. Please refresh and try again.', 409);
+      return tx.interviewSession.findUnique({ where: { id: sessionId } });
+    }
+
+    const delta = pauseDeltaMs(current.pausedAt, now);
+    const nextAccumulated = (Number(current.accumulatedPauseMs) || 0) + delta;
+    const result = await tx.interviewSession.updateMany({
+      where: { id: sessionId, userId, status: 'PAUSED', revision: current.revision || 0, pausedAt: current.pausedAt, answerClaimToken: null },
+      data: { status: 'ACTIVE', pausedAt: null, accumulatedPauseMs: nextAccumulated, revision: { increment: 1 } },
+    });
+    if (result.count !== 1) throw new AppError('Interview state changed. Please refresh and try again.', 409);
+    return tx.interviewSession.findUnique({ where: { id: sessionId } });
+  });
+  return serialize(await owned(userId, updated.id, true), true);
 }
 
 async function endSession(userId, sessionId) {
@@ -196,20 +238,45 @@ async function endSession(userId, sessionId) {
   if (session.status !== 'ACTIVE' && session.status !== 'PAUSED') {
     throw new AppError('Only active or paused interviews can be completed.', 409);
   }
+  const now = Date.now();
   const updated = await prisma.$transaction(async (tx) => {
-    const result = await tx.interviewSession.updateMany({
-      where: { id: sessionId, userId, status: { in: ['ACTIVE', 'PAUSED'] }, revision: session.revision || 0, answerClaimToken: null },
-      data: { status: 'COMPLETED', endedAt: new Date(), currentQuestion: null, revision: { increment: 1 } },
-    });
-    if (result.count !== 1) throw new AppError('Interview state changed or an answer is being processed.', 409);
-    const answers = session.answers || [];
-    if (answers.length) {
-      await performanceService.recordSession(userId, session.interviewType, answers.map((a) => a.analytics), tx);
+    const current = await tx.interviewSession.findUnique({ where: { id: sessionId }, include: { answers: { orderBy: { questionNumber: 'asc' } } } });
+    if (!current || current.userId !== userId) throw new AppError('Interview session not found.', 404);
+    if (current.status === 'COMPLETED') return current;
+    if (current.status !== 'ACTIVE' && current.status !== 'PAUSED') throw new AppError('Only active or paused interviews can be completed.', 409);
+    if (current.answerClaimToken) throw new AppError('Interview state changed or an answer is being processed.', 409);
+
+    let data;
+    if (current.status === 'PAUSED' && current.pausedAt) {
+      const delta = pauseDeltaMs(current.pausedAt, now);
+      data = {
+        status: 'COMPLETED',
+        endedAt: new Date(),
+        currentQuestion: null,
+        pausedAt: null,
+        accumulatedPauseMs: (Number(current.accumulatedPauseMs) || 0) + delta,
+        revision: { increment: 1 },
+      };
+    } else {
+      // ACTIVE, or legacy PAUSED with unknown pause duration (pausedAt null) - cannot recover history.
+      data = { status: 'COMPLETED', endedAt: new Date(), currentQuestion: null, pausedAt: null, revision: { increment: 1 } };
     }
-    return tx.interviewSession.findUnique({ where: { id: sessionId } });
+
+    const where = current.status === 'PAUSED' && current.pausedAt
+      ? { id: sessionId, userId, status: 'PAUSED', revision: current.revision || 0, pausedAt: current.pausedAt, answerClaimToken: null }
+      : { id: sessionId, userId, status: current.status, revision: current.revision || 0, answerClaimToken: null };
+
+    const result = await tx.interviewSession.updateMany({ where, data });
+    if (result.count !== 1) throw new AppError('Interview state changed or an answer is being processed.', 409);
+
+    const answers = current.answers || [];
+    if (answers.length) {
+      await performanceService.recordSession(userId, current.interviewType, answers.map((a) => a.analytics), tx);
+    }
+    return { ...(await tx.interviewSession.findUnique({ where: { id: sessionId } })), answers };
   });
   await performanceService.invalidateLeaderboard();
-  return serialize({ ...updated, answers: session.answers || [] }, true);
+  return serialize(updated, true);
 }
 
 async function getSessionById(userId, id) {
