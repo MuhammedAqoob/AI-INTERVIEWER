@@ -151,10 +151,13 @@ export default function CompareUsers({ rows, currentUser, initialB }) {
     b: rowB.categoryScores?.[cat] == null ? 0 : toScore(rowB.categoryScores?.[cat]),
   }));
 
-  const radarData = keys.map((key) => ({
+  const radarDataA = keys.map((key) => ({
     metric: METRIC_LABELS[key] || key,
-    a: rowA.criterionScores?.[key] == null ? 0 : toScore(rowA.criterionScores?.[key]),
-    b: rowB.criterionScores?.[key] == null ? 0 : toScore(rowB.criterionScores?.[key]),
+    score: rowA.criterionScores?.[key] == null ? 0 : toScore(rowA.criterionScores?.[key]),
+  }));
+  const radarDataB = keys.map((key) => ({
+    metric: METRIC_LABELS[key] || key,
+    score: rowB.criterionScores?.[key] == null ? 0 : toScore(rowB.criterionScores?.[key]),
   }));
 
   const gaps = keys.filter((key) => rowA.criterionScores?.[key] != null || rowB.criterionScores?.[key] != null).map((key) => {
@@ -173,7 +176,7 @@ export default function CompareUsers({ rows, currentUser, initialB }) {
         : rowB;
 
   return (
-    <div className="space-y-6 max-h-[68vh] overflow-y-auto pr-1">
+    <div className="space-y-6 max-h-[72vh] overflow-y-auto pr-1">
       {/* User selectors */}
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
         <select
@@ -235,18 +238,39 @@ export default function CompareUsers({ rows, currentUser, initialB }) {
           <span className="w-2 h-2 rounded-full bg-violet-500" />
           Skill Radar
         </h3>
-        <p className="text-[11px] text-slate-400 dark:text-slate-500 mb-3">All 20 criteria overlaid (0?100). Names are placed inside the chart area for readability.</p>
-        <ResponsiveContainer width="100%" height={500}>
-          <RadarChart data={radarData} outerRadius="84%" cx="50%" cy="52%">
-            <PolarGrid stroke={gridColor} />
-            <PolarAngleAxis dataKey="metric" tick={<RadarTick fill={textColor} />} />
-            <PolarRadiusAxis angle={90} domain={[0, 100]} tick={{ fontSize: 10, fill: textColor }} stroke={gridColor} tickCount={6} />
-            <Radar name={rowA.username} dataKey="a" stroke={COLOR_A} fill={COLOR_A} fillOpacity={0.28} />
-            <Radar name={rowB.username} dataKey="b" stroke={COLOR_B} fill={COLOR_B} fillOpacity={0.28} />
-            <Legend wrapperStyle={{ fontSize: 12, color: textColor }} />
-            <Tooltip contentStyle={tooltipStyle} />
-          </RadarChart>
-        </ResponsiveContainer>
+        <p className="text-[11px] text-slate-400 dark:text-slate-500 mb-4">All 20 criteria per user (0–100). Names are placed inside the chart area for readability.</p>
+        <div className="grid md:grid-cols-2 gap-6">
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-slate-700 dark:text-slate-200 mb-2 flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: COLOR_A }} />
+              {rowA.username}{rowA.username === currentUser ? ' (You)' : ''}
+            </p>
+            <ResponsiveContainer width="100%" height={460}>
+              <RadarChart data={radarDataA} outerRadius="88%" cx="50%" cy="52%">
+                <PolarGrid stroke={gridColor} />
+                <PolarAngleAxis dataKey="metric" tick={<RadarTick fill={textColor} />} />
+                <PolarRadiusAxis angle={90} domain={[0, 100]} tick={{ fontSize: 10, fill: textColor }} stroke={gridColor} tickCount={6} />
+                <Radar name={rowA.username} dataKey="score" stroke={COLOR_A} fill={COLOR_A} fillOpacity={0.28} />
+                <Tooltip contentStyle={tooltipStyle} />
+              </RadarChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-slate-700 dark:text-slate-200 mb-2 flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: COLOR_B }} />
+              {rowB.username}{rowB.username === currentUser ? ' (You)' : ''}
+            </p>
+            <ResponsiveContainer width="100%" height={460}>
+              <RadarChart data={radarDataB} outerRadius="88%" cx="50%" cy="52%">
+                <PolarGrid stroke={gridColor} />
+                <PolarAngleAxis dataKey="metric" tick={<RadarTick fill={textColor} />} />
+                <PolarRadiusAxis angle={90} domain={[0, 100]} tick={{ fontSize: 10, fill: textColor }} stroke={gridColor} tickCount={6} />
+                <Radar name={rowB.username} dataKey="score" stroke={COLOR_B} fill={COLOR_B} fillOpacity={0.28} />
+                <Tooltip contentStyle={tooltipStyle} />
+              </RadarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
         <p className="mt-2 text-[10px] text-slate-400 dark:text-slate-500">Tip: hover points for exact values.</p>
       </div>
 

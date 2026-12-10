@@ -43,10 +43,11 @@ function getTimeLimitMs(questionLimit) {
   return questionLimit * MINUTES_PER_QUESTION * 60 * 1000;
 }
 
-// ── Pause-aware countdown bookkeeping ────────────────────────────────
-// The backend only stores `startedAt`, so paused wall-clock time would keep
-// counting against the user. We freeze it client-side by accumulating the
-// paused duration per session in localStorage and subtracting it from elapsed.
+// ?? Pause-aware countdown bookkeeping ????????????????????????????????
+// Server-side pausedAt/accumulatedPauseMs are the source of truth.
+// localStorage is only a legacy fallback for sessions created before the
+// pause-tracking migration (pauseDurationUnknown=true). Never add local offset
+// on top of authoritative server pause fields.
 const pauseKey = (sessionId) => `interview-pause:${sessionId}`;
 
 function readPauseState(sessionId) {
@@ -69,15 +70,16 @@ function writePauseState(sessionId, state) {
   try {
     window.localStorage.setItem(pauseKey(sessionId), JSON.stringify(state));
   } catch {
-    // Storage unavailable — timer simply runs without freeze.
+    // Storage unavailable ? timer simply runs without freeze.
   }
 }
 
-// Fold any in-progress pause into the accumulated total and return it.
+// Fold any in-progress local pause into accumulated total and return it.
+// Used only for legacy sessions where server pause duration is unknown.
 function settlePause(sessionId) {
   const state = readPauseState(sessionId);
   if (state.pausedAt) {
-    state.pausedMs += Date.now() - state.pausedAt;
+    state.pausedMs += Math.max(0, Date.now() - state.pausedAt);
     state.pausedAt = null;
     writePauseState(sessionId, state);
   }
@@ -86,8 +88,10 @@ function settlePause(sessionId) {
 
 function markPaused(sessionId) {
   const state = readPauseState(sessionId);
-  state.pausedAt = Date.now();
-  writePauseState(sessionId, state);
+  if (!state.pausedAt) {
+    state.pausedAt = Date.now();
+    writePauseState(sessionId, state);
+  }
 }
 
 function clearPauseState(sessionId) {
@@ -97,6 +101,17 @@ function clearPauseState(sessionId) {
   } catch {
     // ignore
   }
+}
+
+function serverPauseOffsetMs(session) {
+  const accumulated = Number(session?.accumulatedPauseMs) || 0;
+  const pausedAt = session?.pausedAt ? new Date(session.pausedAt).getTime() : null;
+  const activePause = pausedAt && Number.isFinite(pausedAt) ? Math.max(0, Date.now() - pausedAt) : 0;
+  return accumulated + activePause;
+}
+
+function hasServerPauseTracking(session) {
+  return session && session.accumulatedPauseMs !== undefined && session.accumulatedPauseMs !== null;
 }
 
 function formatTime(seconds) {
@@ -267,7 +282,9 @@ export default function InterviewRoomPage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState('');
   const [showLeaveModal, setShowLeaveModal] = useState(false);
-  const [pauseOffset, setPauseOffset] = useState(0);
+  const [legacyPauseOffset, setLegacyPauseOffset] = useState(0);
+  const [resuming, setResuming] = useState(false);
+  const [legacyPauseUnrecoverable, setLegacyPauseUnrecoverable] = useState(false);
   const [evalPhrase, setEvalPhrase] = useState('');
 
   const [finalFeedback, setFinalFeedback] = useState(null);
@@ -290,18 +307,60 @@ export default function InterviewRoomPage() {
   const isCompleted = data?.status === 'COMPLETED' || !!finalFeedback;
   const isPaused = data?.status === 'PAUSED';
   const isActive = data?.status === 'ACTIVE';
+  // Legacy PAUSED sessions created before pause-tracking migration have no recoverable server pause duration.
+  // Use localStorage fallback only for that unknown-legacy case; otherwise server fields are authoritative.
+  const legacyPauseUnknown = !!(data?.pauseDurationUnknown);
+  const serverHasPauseData = (Number(data?.accumulatedPauseMs) || 0) > 0 || !!data?.pausedAt;
+  // For pre-migration active sessions that were previously paused/resumed locally, localStorage may hold
+  // the only pause record. Use it as best-effort fallback when server has no pause data.
+  const useLegacyLocal = legacyPauseUnknown || (!serverHasPauseData && legacyPauseOffset > 0);
+  const pauseOffset = useLegacyLocal ? legacyPauseOffset : (hasServerPauseTracking(data) ? serverPauseOffsetMs(data) : 0);
+  const timerAuthorityUnknown = legacyPauseUnrecoverable || (legacyPauseUnknown && legacyPauseOffset <= 0 && typeof window !== 'undefined' && !readPauseState(sessionId).pausedAt);
 
   const load = async () => {
     setError('');
-    // Fold any pending pause (from a previous "Pause & Leave") into the offset
-    // before resuming, so paused time does not count against the countdown.
-    setPauseOffset(settlePause(sessionId));
+    setResuming(true);
     try {
-      let res = await interview.details(sessionId);
-      if (res.data.status === 'PAUSED') {
-        res = await interview.resume(sessionId);
+      const details = await interview.details(sessionId);
+      const legacyUnknown = !!details.data?.pauseDurationUnknown;
+      const serverHasPauseData = (Number(details.data?.accumulatedPauseMs) || 0) > 0 || !!details.data?.pausedAt;
+      // Best-effort local fallback: only for legacy unknown sessions, or pre-migration active sessions
+      // that have no server pause data but do have a local pause record.
+      const local = readPauseState(sessionId);
+      const localOffset = (legacyUnknown || !serverHasPauseData) ? settlePause(sessionId) : (local.pausedAt ? settlePause(sessionId) : 0);
+      if (localOffset > 0 || legacyUnknown) setLegacyPauseOffset(localOffset);
+
+      let next = details.data;
+      // Explicit legacy-PAUSED case: server cannot know how long it was paused before migration.
+      // We do not guess zero. Use localStorage only if present; otherwise block auto-expiry and show notice.
+      if (legacyUnknown && next.status === 'PAUSED' && localOffset <= 0 && !local.pausedAt) {
+        setData(next);
+        setLegacyPauseUnrecoverable(true);
+        setError('This session was paused before pause tracking was enabled, and this device has no saved pause duration. Resume/end it manually; timer auto-expiry is disabled to avoid a false timeout.');
+        return;
       }
-      setData(res.data);
+      if (next.status === 'PAUSED') {
+        // Resume on server before exposing timer as active; prevents stale 0/time-up from missing pause data.
+        const resumed = await interview.resume(sessionId);
+        next = resumed.data;
+        const resumedHasServerPauseData = (Number(next.accumulatedPauseMs) || 0) > 0 || !!next.pausedAt;
+        if (resumedHasServerPauseData) {
+          clearPauseState(sessionId);
+          setLegacyPauseOffset(0);
+        } else {
+          // Legacy unknown pause duration: keep localStorage fallback only.
+          // Do not claim recovery; server accumulatedPauseMs remains 0/unknown-history.
+        }
+      } else if (next.status === 'COMPLETED') {
+        clearPauseState(sessionId);
+      } else {
+        const activeHasServerPauseData = (Number(next.accumulatedPauseMs) || 0) > 0 || !!next.pausedAt;
+        if (activeHasServerPauseData) {
+          clearPauseState(sessionId);
+          setLegacyPauseOffset(0);
+        }
+      }
+      setData(next);
     } catch (err) {
       if (err?.status === 401) {
         markGuest();
@@ -309,8 +368,10 @@ export default function InterviewRoomPage() {
       } else if (err?.status === 403 || err?.status === 404) {
         router.push('/history');
       } else {
-        setError("Couldn't load this interview. Please try again.");
+        setError(err?.message || "Couldn't load this interview. Please try again.");
       }
+    } finally {
+      setResuming(false);
     }
   };
 
@@ -341,17 +402,40 @@ export default function InterviewRoomPage() {
     speech.stop();
     recognition.stop();
     try {
-      if (isActive) {
-        await interview.pause(sessionId);
-        markPaused(sessionId);
+      if (data?.status === 'ACTIVE') {
+        const res = await interview.pause(sessionId);
+        setData((prev) => ({ ...(prev || {}), ...(res.data || {}), status: res.data?.status || 'PAUSED' }));
+        clearPauseState(sessionId);
       }
       router.push('/dashboard');
     } catch (err) {
       setError(err.message || 'Failed to pause session.');
+      // Do not navigate on pause failure; keep session state authoritative.
     } finally {
       setActionLoading(false);
       setShowLeaveModal(false);
     }
+  };
+
+  const handleLeaveToDashboard = async () => {
+    if (isCompleted) { router.push('/dashboard'); return; }
+    if (data?.status === 'ACTIVE') {
+      setActionLoading(true);
+      speech.stop();
+      recognition.stop();
+      try {
+        const res = await interview.pause(sessionId);
+        setData((prev) => ({ ...(prev || {}), ...(res.data || {}), status: res.data?.status || 'PAUSED' }));
+        clearPauseState(sessionId);
+        router.push('/dashboard');
+      } catch (err) {
+        setError(err.message || 'Failed to pause session before leaving.');
+      } finally {
+        setActionLoading(false);
+      }
+      return;
+    }
+    router.push('/dashboard');
   };
 
   const handleCompleteAndLeave = async () => {
@@ -490,7 +574,7 @@ export default function InterviewRoomPage() {
           </p>
           <div className="flex flex-col sm:flex-row gap-2 justify-center">
             <Button variant="primary" onClick={load}>Try Again</Button>
-            <Button variant="ghost" onClick={() => router.push('/dashboard')}>Back to Dashboard</Button>
+            <Button variant="ghost" onClick={handleLeaveToDashboard} loading={actionLoading}>Back to Dashboard</Button>
           </div>
         </Card>
       </div>
@@ -543,12 +627,20 @@ export default function InterviewRoomPage() {
             <span className="inline-flex items-center gap-1.5 text-xs font-mono font-bold px-3 py-1.5 rounded-full border bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 shadow-sm">
               Session ended
             </span>
+          ) : resuming ? (
+            <span className="inline-flex items-center gap-1.5 text-xs font-mono font-bold px-3 py-1.5 rounded-full border bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 shadow-sm">
+              Resuming...
+            </span>
+          ) : timerAuthorityUnknown ? (
+            <span className="inline-flex items-center gap-1.5 text-xs font-mono font-bold px-3 py-1.5 rounded-full border bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800 shadow-sm" title="Paused before pause tracking existed; duration cannot be recovered on this device.">
+              Timer paused (legacy)
+            </span>
           ) : (
             <Timer
               startedAt={data.startedAt}
               questionLimit={data.questionLimit}
               onTimeUp={handleTimeUp}
-              isActive={isActive}
+              isActive={isActive && !resuming && !timerAuthorityUnknown}
               pauseOffsetMs={pauseOffset}
             />
           )}
@@ -765,14 +857,12 @@ export default function InterviewRoomPage() {
 
           {/* Completed end state */}
           {isCompleted && (
-            <div className="space-y-3 py-2">
-              <div className="text-center">
-                <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/70 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                  </svg>
-                  Interview completed
-                </div>
+            <div className="space-y-3 fx-enter">
+              <div className="text-xs font-bold uppercase tracking-widest text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                </svg>
+                Interview completed
               </div>
               {finalFeedback && (
                 <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">

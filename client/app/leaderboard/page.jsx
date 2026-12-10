@@ -308,7 +308,7 @@ export default function LeaderboardPage() {
         onClose={() => setCompareOpen(false)}
         title="Compare Users"
         description="Head-to-head skill breakdown across categories and competencies."
-        size="xl"
+        size="full"
       >
         {rows.length >= 2 && (
           <CompareUsers rows={rows} currentUser={currentUser} initialB={compareWith} />

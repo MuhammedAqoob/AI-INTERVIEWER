@@ -637,7 +637,7 @@ export default function DashboardPage() {
                         return (
                           <div
                             key={id}
-                            className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-xl px-5 py-3.5 flex items-center justify-between gap-4 hover:border-slate-300 dark:hover:border-slate-700 transition-all cursor-pointer"
+                            className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-5 flex items-center justify-between gap-4 hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-md transition-all cursor-pointer"
                             onClick={() => router.push(`/history/${id}`)}
                             role="button"
                             tabIndex={0}
@@ -651,15 +651,15 @@ export default function DashboardPage() {
                                     {session.interviewType}
                                   </Badge>
                                   {session.branch && (
-                                    <span className="text-xs font-medium text-slate-600 dark:text-slate-400">{titleCase(session.branch)}</span>
+                                    <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">{titleCase(session.branch)}</span>
                                   )}
                                   {session.difficulty && (
-                                    <Badge variant={session.difficulty === 'EASY' ? 'success' : session.difficulty === 'MEDIUM' ? 'warning' : 'danger'} className="text-[10px]">
+                                    <Badge variant={session.difficulty === 'EASY' ? 'success' : session.difficulty === 'MEDIUM' ? 'warning' : 'danger'} className="text-[11px]">
                                       {session.difficulty}
                                     </Badge>
                                   )}
                                 </div>
-                                <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">{formatDate(session.createdAt || session.startedAt)}</p>
+                                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1.5">{formatDate(session.createdAt || session.startedAt)}</p>
                               </div>
                             </div>
                             <div className="text-right flex-shrink-0">
@@ -806,11 +806,11 @@ function Recommendations({ categoryScores }) {
       {items.map((item, i) => (
         <div
           key={i}
-          className={`bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 border-l-4 ${borderColors[item.type]} rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}
+          className={`bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 border-l-4 ${borderColors[item.type]} rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4`}
         >
           <div>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">{item.title}</h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{item.description}</p>
+            <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">{item.title}</h3>
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">{item.description}</p>
           </div>
           <Button
             variant="outline"
