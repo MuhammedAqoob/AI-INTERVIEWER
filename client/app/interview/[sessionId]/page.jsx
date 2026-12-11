@@ -220,8 +220,8 @@ function AiAvatar() {
   );
 }
 
-// Siri-like circular fluid voice visualizer.
-function VoiceVisualizer({ active, label = 'AI' }) {
+// Siri-like circular fluid voice visualizer with optional status overlay.
+function VoiceVisualizer({ active, label = 'AI', caption }) {
   return (
     <div className="relative flex items-center justify-center w-28 h-28 sm:w-72 sm:h-72 lg:w-80 lg:h-80">
       <div className={`siri-orb ${active ? 'siri-orb--active' : ''}`} aria-hidden="true">
@@ -231,6 +231,11 @@ function VoiceVisualizer({ active, label = 'AI' }) {
         <span className="siri-layer siri-layer--c" />
         <span className="siri-core">{label}</span>
       </div>
+      {caption && (
+        <div className="absolute bottom-[110%] left-1/2 -translate-x-1/2 mb-2 px-3 py-1.5 text-xs sm:text-sm font-medium text-white bg-black/60 dark:bg-white/70 rounded-full whitespace-nowrap shadow-lg z-20 border border-white/10 dark:border-white/20">
+          {caption}
+        </div>
+      )}
     </div>
   );
 }
@@ -286,6 +291,7 @@ export default function InterviewRoomPage() {
   const [resuming, setResuming] = useState(false);
   const [legacyPauseUnrecoverable, setLegacyPauseUnrecoverable] = useState(false);
   const [evalPhrase, setEvalPhrase] = useState('');
+  const [isMobile, setIsMobile] = useState(false);
 
   const [finalFeedback, setFinalFeedback] = useState(null);
   const [pendingAnswer, setPendingAnswer] = useState('');
@@ -378,6 +384,26 @@ export default function InterviewRoomPage() {
   useEffect(() => {
     load();
   }, [sessionId]);
+
+  // Mobile detection for Enter-key behavior (desktop sends on Enter, mobile = new line)
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1023px)');
+    setIsMobile(mq.matches);
+    const handler = () => setIsMobile(mq.matches);
+    mq.addEventListener('change', handler);
+    return () => mq.removeEventListener('change', handler);
+  }, []);
+
+  // Lock body scroll on this page so only the chat feed scrolls internally
+  // (prevents white space showing below the answer composer on mobile)
+  useEffect(() => {
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = '';
+      document.documentElement.style.overflow = '';
+    };
+  }, []);
 
   // Keep the newest message (and the "thinking" bubble) in view as the chat grows.
   useEffect(() => {
@@ -617,9 +643,9 @@ export default function InterviewRoomPage() {
   const voiceLimited = !speech.supported || speech.inAppBrowser;
 
   return (
-    <div className="flex flex-col lg:flex-row h-[100dvh] overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+    <div className="flex flex-col lg:flex-row h-[100dvh] overflow-hidden overscroll-behavior-none bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
       {/* ═══ LEFT: Live voice stage ═══ */}
-      <section className="relative flex flex-col shrink-0 w-full h-56 lg:h-full lg:w-[64%] overflow-hidden bg-slate-100/60 dark:bg-slate-900/40 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800">
+      <section className="relative flex flex-col shrink-0 w-full h-72 lg:h-full lg:w-[64%] overflow-hidden bg-slate-100/60 dark:bg-slate-900/40 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800">
         {/* Status + timer pills */}
         <div className="flex items-center justify-between gap-2 p-2 sm:p-6">
           <StatusPill status={data.status} />
@@ -647,24 +673,8 @@ export default function InterviewRoomPage() {
         </div>
 
         {/* Center visualizer */}
-        <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-2 sm:gap-6 px-4 py-1">
-          <VoiceVisualizer active={isVoiceActive} />
-          <p className="flex items-center gap-2 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-            {recognition.listening ? (
-              <span className="w-4 h-4 text-rose-500">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
-                </svg>
-              </span>
-            ) : (
-              <span className={`w-4 h-4 ${aiSpeaking ? 'text-brand-500' : 'text-slate-400 dark:text-slate-500'}`}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M19.114 5.636a9 9 0 010 12.728M16.463 8.288a5.25 5.25 0 010 7.424M6.75 8.25l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75z" />
-                </svg>
-              </span>
-            )}
-            {statusCaption}
-          </p>
+        <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-4 sm:gap-8 px-4 py-4">
+          <VoiceVisualizer active={isVoiceActive} caption={statusCaption} />
         </div>
 
         {/* Bottom call controls */}
@@ -917,12 +927,15 @@ export default function InterviewRoomPage() {
               value={answer}
               onChange={(e) => setAnswer(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
+                if (e.key === 'Enter' && !e.shiftKey && !isMobile) {
                   e.preventDefault();
                   submit();
                 }
+                // On mobile: Enter = new line (default), only Send Answer button submits
               }}
-              placeholder="Type your answer, or tap the mic to speak… (Enter to send, Shift+Enter for a new line)"
+              placeholder={isMobile
+                ? 'Type your answer, or tap the mic to speak… (tap Send Answer to submit, Shift+Enter for a new line)'
+                : 'Type your answer, or tap the mic to speak… (Enter to send, Shift+Enter for a new line)'}
               maxLength={5000}
             />
 
