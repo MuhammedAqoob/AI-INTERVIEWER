@@ -204,14 +204,15 @@ function buildJsonShape(interviewType, isFinal) {
     "followUpUsed": <true|false for the current criterion after this turn>
   }`
     : '';
-  const betterAnswerShape = isFinal
-    ? '"betterAnswer": "<short closing message only (1-2 sentences): thank the candidate and confirm the interview is complete; optional brief warm good-luck note; no answer rewrite, no recap, no lecture>"'
-    : '"betterAnswer": "<a stronger version of the candidate\'s answer - must preserve their real meaning, never invent experiences they didn\'t mention>"';
+  const closingShape = isFinal
+    ? `,
+  "closingMessage": "<short warm closing only (1-2 sentences): thank the candidate and confirm the interview is complete; optional brief good-luck note; no answer rewrite, no recap, no lecture>"`
+    : '';
   return `{
-  ${betterAnswerShape},
+  "betterAnswer": "<a stronger version of the candidate's answer - must preserve their real meaning, never invent experiences they didn't mention>",
   "nextQuestion": ${isFinal ? 'null' : '{ "content": "<warm reaction + next question as one natural message>", "difficulty": "EASY" | "MEDIUM" | "HARD" }'},
   "updatedSummary": "<concise rolling summary for next turn, <= 150 words>"${hrMeta},
-  "analytics": { "<only assessed criterion key>": <integer 0-100> }
+  "analytics": { "<only assessed criterion key>": <integer 0-100> }${closingShape}
 }`;
 }
 
@@ -250,14 +251,20 @@ ${CANDIDATE_HANDLING}
 ${buildStrategyBlock(interviewType, stateForPrompt)}
 
 ${isFinal
-  ? `CLOSING MESSAGE (final turn only):
-"betterAnswer" is NOT an answer rewrite on the final turn.
-- Return a short closing message only (1-2 sentences max).
-- Thank the candidate for participating and clearly confirm the interview is complete.
-- Optionally add one brief warm good-luck note.
-- Do NOT provide a model answer, do NOT rewrite or improve the candidate's last answer, do NOT recap the question, and do NOT lecture.`
+  ? `BETTER ANSWER (final turn - still required):
+The appropriate, interview-quality answer to the candidate's last question - what a strong candidate would actually say.
+- If the candidate's answer is correct or close to correct: refine and polish their answer, keeping their point and voice. Do not contradict or replace a valid answer.
+- If the candidate's answer is wrong, vague, or missing (including "I don't know"): provide the correct/suitable answer to the question directly. Do not echo their wrong or empty response.
+- For hostile/offensive input, write a calm, professional answer to the question.
+- Keep it concise (a few sentences). Do not turn it into feedback or a lecture about their answer.
+- BetterAnswer must NOT invent personal experiences, achievements, metrics, tools, or behaviors the candidate never claimed.
+
+CLOSING MESSAGE (final turn only):
+- "closingMessage" is a short warm closing only (1-2 sentences max).
+- Thank the candidate for participating and clearly confirm the interview is complete. Optionally add one brief warm good-luck note.
+- Do NOT rewrite or improve the candidate's last answer in the closing message, do NOT recap the question, and do NOT lecture.`
   : `BETTER ANSWER:
-The appropriate, interview-quality answer to the current question — what a strong candidate would actually say.
+The appropriate, interview-quality answer to the current question - what a strong candidate would actually say.
 - If the candidate's answer is correct or close to correct: refine and polish their answer, keeping their point and voice. Do not contradict or replace a valid answer.
 - If the candidate's answer is wrong, vague, or missing (including "I don't know"): provide the correct/suitable answer to the question directly. Do not echo their wrong or empty response.
 - For hostile/offensive input, write a calm, professional answer to the question.
@@ -274,7 +281,7 @@ ${SCORING_RULES}
 
 ${isFinal
     ? `This is the FINAL question (${questionNumber}/${questionLimit}). After the candidate answers, set nextQuestion to null. Do NOT ask any follow-up question and do NOT include a new question.
-For this final turn, betterAnswer must be a SHORT closing message only (1-2 sentences max): thank the candidate for participating and confirm the interview is complete. No full model answer, no long explanation, no recap of the question.`
+For this final turn, still provide a real betterAnswer to the candidate's last question. Put the warm thank-you/confirmation in "closingMessage" only (1-2 sentences max). No recap, no lecture.`
     : `This is NOT the final question (${questionNumber}/${questionLimit}). You MUST provide a non-null nextQuestion. Keep the interview going naturally without ending early.
 Difficulty (internal — never show to candidate): adapt to their level. Struggling -> easier or different topic. Partial -> similar. Solid -> slightly deeper. Strong -> gradually deeper. Never jump randomly. Current difficulty: ${difficulty}.`}
 

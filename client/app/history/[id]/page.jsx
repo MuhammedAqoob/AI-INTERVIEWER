@@ -124,7 +124,7 @@ export default function SessionDetailsPage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => router.push('/history')}
+              onClick={() => router.push('/dashboard')}
               className="border-brand-200 dark:border-brand-800 text-brand-700 dark:text-brand-300 bg-brand-50/60 dark:bg-brand-950/30 hover:bg-brand-100 dark:hover:bg-brand-900/40"
               icon={
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -132,7 +132,7 @@ export default function SessionDetailsPage() {
                 </svg>
               }
             >
-              Back to History
+              Back to Dashboard
             </Button>
             <h1 className="text-lg font-bold text-slate-900 dark:text-slate-100">Session Details</h1>
           </div>

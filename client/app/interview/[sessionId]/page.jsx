@@ -526,7 +526,7 @@ export default function InterviewRoomPage() {
       const res = await interview.answer(sessionId, submitted);
       if (res.data.interviewEnded) {
         clearPauseState(sessionId);
-        setFinalFeedback(res.data.betterAnswer || 'Thank you for completing the interview.');
+        setFinalFeedback(res.data.closingMessage || res.data.betterAnswer || 'Thank you for completing the interview.');
       } else {
         await load();
       }
@@ -789,7 +789,7 @@ export default function InterviewRoomPage() {
             </div>
           )}
 
-          {answers.map((item) => (
+          {answers.map((item, index) => (
             <div key={item.id} className="space-y-3">
               {/* AI Question */}
               <div className="flex items-start gap-2.5">

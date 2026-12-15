@@ -162,7 +162,8 @@ async function submitAnswer(userId, { sessionId, answer }) {
     claim = null;
     await performanceService.invalidateLeaderboard();
     const responseFinal = isFinal ? serialize({ ...updated, answers: [...session.answers, savedAnswer] }) : null;
-    return { answer: savedAnswer, betterAnswer: turn.betterAnswer, analytics: turn.analytics, nextQuestion: updated.currentQuestion, interviewEnded: isFinal, status: updated.status, questionNumber: session.currentQuestionNumber, questionLimit: session.questionLimit, finalEvaluation: responseFinal };
+    const closingMessage = isFinal ? (typeof turn.closingMessage === 'string' && turn.closingMessage.trim() ? turn.closingMessage.trim() : turn.betterAnswer) : null;
+    return { answer: savedAnswer, betterAnswer: turn.betterAnswer, closingMessage, analytics: turn.analytics, nextQuestion: updated.currentQuestion, interviewEnded: isFinal, status: updated.status, questionNumber: session.currentQuestionNumber, questionLimit: session.questionLimit, finalEvaluation: responseFinal };
   } catch (error) {
     if (claim) await releaseAnswerClaim(sessionId, claim.token).catch(() => undefined);
     throw error;
