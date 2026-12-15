@@ -579,6 +579,25 @@ export default function InterviewRoomPage() {
     speech.speak,
   ]);
 
+  // Speak the final closing message once when the interview completes.
+  useEffect(() => {
+    if (!autoSpeak || !isCompleted || !finalFeedback) return;
+    if (!speech.unlocked) return;
+    if (speech.supported && speech.voices.length === 0) return;
+    const key = `closing|${finalFeedback}`;
+    if (spokenRef.current === key) return;
+    spokenRef.current = key;
+    speech.speak(finalFeedback);
+  }, [
+    autoSpeak,
+    isCompleted,
+    finalFeedback,
+    speech.unlocked,
+    speech.supported,
+    speech.voices.length,
+    speech.speak,
+  ]);
+
   const toggleMic = () => {
     if (recognition.listening) {
       recognition.stop();
