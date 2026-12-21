@@ -383,21 +383,45 @@ The suite covers interview state and strategy, prompt building, resume processin
 
 ```text
 .
-├── client/                   # Next.js UI and API proxy
-│   ├── Dockerfile            # Frontend container build
-│   ├── .dockerignore         # Excludes local/development files from build context
-│   ├── app/                  # Pages and route handlers
-│   ├── components/           # Shared UI, auth, theme, and speech components
-│   └── lib/                  # Client API and utilities
-├── server/                   # Express API
-│   ├── Dockerfile            # Backend container build and migration startup
-│   ├── .dockerignore         # Excludes local environment/development files from build context
-│   ├── src/controllers/      # HTTP request handlers
-│   ├── src/routes/           # API route definitions
-│   ├── src/services/         # Interview, AI, resume, and analytics logic
-│   └── prisma/               # Database schema and migrations
-├── docs/screenshorts/        # README screenshots and diagrams
-├── .github/workflows/        # GitHub Actions CI
-├── .env.docker.example       # Safe template for local Compose configuration
-└── compose.yaml              # Local frontend, backend, PostgreSQL, and Redis services
+├── client/                           # Next.js frontend and API proxy
+│   ├── app/                          # App Router pages and handlers
+│   │   ├── api/[...proxy]/           # Production proxy to the Express API
+│   │   ├── analytics/                # Performance analytics page
+│   │   ├── dashboard/                # User dashboard
+│   │   ├── history/                  # Session history and detail pages
+│   │   ├── interview/                # Interview setup and active session pages
+│   │   ├── leaderboard/              # Leaderboard and comparison page
+│   │   ├── login/                    # Sign-in page
+│   │   └── register/                 # Account registration page
+│   ├── components/                   # Shared UI, auth, theme, charts, and speech
+│   ├── lib/                          # Client API and formatting/session utilities
+│   ├── Dockerfile                    # Frontend multi-stage container build
+│   └── .dockerignore                 # Files excluded from the frontend build context
+├── server/                           # Express API and application services
+│   ├── src/
+│   │   ├── config/                   # Prisma, JWT, and CORS setup
+│   │   ├── constants/                # Interview types, branches, and difficulty
+│   │   ├── controllers/              # HTTP request handlers
+│   │   ├── lib/redis/                 # Redis client and safe cache wrapper
+│   │   ├── middleware/               # Authentication, validation, uploads, rate limits
+│   │   ├── routes/                   # Auth, interview, and dashboard routes
+│   │   ├── services/                 # Interview, prompt, resume, and performance logic
+│   │   │   ├── ai/                   # Cohere, Groq, Z.AI, and provider failover
+│   │   │   ├── questionProvider/     # Local question bank provider
+│   │   │   └── __tests__/            # Backend service unit tests
+│   │   └── utils/                    # JWT, password, and error utilities
+│   ├── prisma/                       # Prisma schema and database migrations
+│   ├── scripts/                      # AI provider verification scripts
+│   ├── eng.traineddata               # Local English OCR language data
+│   ├── Dockerfile                    # Backend image and startup migrations
+│   └── .dockerignore                 # Files excluded from the backend build context
+├── docs/
+│   ├── screenshorts/                 # README screenshots and diagrams
+│   ├── UI-GUIDE.md                   # UI design and accessibility notes
+│   └── redis-cache.md                # Leaderboard cache design notes
+├── .github/workflows/ci.yml          # Backend, frontend, and Docker CI
+├── .env.docker.example               # Local Docker environment template
+├── compose.yaml                      # Client, API, PostgreSQL, and Redis services
+├── package.json                      # Root development scripts
+└── package-lock.json                 # Root npm lockfile
 ```
