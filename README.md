@@ -102,7 +102,7 @@ flowchart LR
     Redis -. cache miss or unavailable .-> PG
 ```
 
-PostgreSQL is the system of record. Redis is used as a cache for leaderboard responses; if Redis is unavailable, the leaderboard can be rebuilt from PostgreSQL.
+PostgreSQL is the system of record. Redis is an optional cache for leaderboard responses only; it is not required for interviews, authentication, or other core application features. If Redis is unavailable, cache reads are treated as misses and leaderboard data is rebuilt from PostgreSQL. Docker Compose includes Redis for local use, but the API does not wait for Redis to become healthy before it starts.
 
 ### Answer submission flow
 
@@ -153,7 +153,27 @@ Provider keys are optional individually, but at least one working provider shoul
 
 ## Run with Docker Compose
 
-Docker Compose is the quickest way to run the complete application. It starts the Next.js client, Express API, PostgreSQL, and Redis. The server container applies pending Prisma migrations when it starts.
+Docker Compose starts four services: the Next.js frontend, Express backend, PostgreSQL, and Redis. The frontend serves the browser application and proxies API requests; the backend implements application APIs; PostgreSQL stores application data; and Redis is an optional leaderboard response cache. PostgreSQL remains authoritative.
+
+```mermaid
+flowchart LR
+    B[Browser at localhost:3000] -->|same-origin /api| FE[Next.js frontend]
+    FE -->|BACKEND_URL: http://server:5000| API[Express backend]
+    API -->|DATABASE_URL to postgres:5432| DB[(Local PostgreSQL 17)]
+    API -. optional leaderboard cache .-> R[(Redis)]
+```
+
+Compose service names provide internal DNS: the Next.js server reaches Express at `http://server:5000`, and the API reaches PostgreSQL at `postgres:5432` and Redis at `redis:6379`. From the host, open the frontend at [http://localhost:3000](http://localhost:3000); the backend is also published at [http://localhost:5000](http://localhost:5000) for local API debugging, including `/api/health`.
+
+The Next.js `/api` route proxy forwards browser requests to the `server` service and handles the browser session cookie. In local development outside Docker, Next.js instead uses its development rewrite to proxy `/api` to `http://localhost:5000` by default.
+
+### Local Docker database isolation
+
+The deployed production application is configured to use Supabase PostgreSQL. The Compose environment is separate: it runs a local PostgreSQL 17 container with the `postgres_data` named volume. Compose constructs and explicitly supplies the backend `DATABASE_URL` using the local Compose database settings and the `postgres` service hostname. The backend container does not use the production Supabase connection string.
+
+Compose reads `.env.docker`; it does not load or reuse `server/.env`. The server Docker build context excludes `.env` files through `server/.dockerignore`, and the Dockerfile does not copy an environment file into the image. The `prisma migrate deploy` command runs against the Compose `DATABASE_URL`, so these migrations apply only to the local Compose PostgreSQL database. Production Supabase data and the Render/Vercel environment settings are outside this local setup and are not changed by these instructions.
+
+The API and client images are built from `server/Dockerfile` and `client/Dockerfile`, with their build contexts excluding local environment files and generated/development artifacts via the corresponding `.dockerignore` files.
 
 ### Prerequisites
 
@@ -175,7 +195,7 @@ Docker Compose is the quickest way to run the complete application. It starts th
    cp .env.docker.example .env.docker
    ```
 
-3. Edit `.env.docker`. Set `JWT_SECRET` to a long random value and provide at least one of `COHERE_API_KEY`, `GROQ_API_KEY`, or `ZAI_API_KEY` to use live AI features. The database password in the example is for local development only.
+3. Edit `.env.docker`. Set `JWT_SECRET` to a long random value and provide at least one of `COHERE_API_KEY`, `GROQ_API_KEY`, or `ZAI_API_KEY` to use live AI features. These are local Docker settings; do not copy production database credentials into this file. The database password in the example is for local development only.
 4. Build and start the services:
 
    ```sh
@@ -197,23 +217,28 @@ Stop the services with:
 docker compose --env-file .env.docker down
 ```
 
-PostgreSQL data is stored in the named `postgres_data` volume and remains after stopping containers. To also remove that local database volume and its data, use `docker compose --env-file .env.docker down -v`.
+PostgreSQL data is stored in the named `postgres_data` volume and remains after stopping containers. To also remove that local database volume and its stored data, use `docker compose --env-file .env.docker down -v`. This deletes the local Docker database data.
 
 ### Docker notes
 
 - The client container listens on port `3000`; the API listens on port `5000`.
-- Compose connects the services on its internal network. The browser uses the same-origin `/api` path, which the Next.js proxy forwards to the server container.
-- The API container waits for PostgreSQL health and runs `prisma migrate deploy` before starting the server.
-- Redis is included for leaderboard caching. Cache failures are handled as misses so PostgreSQL remains authoritative.
-- The sample sets `COOKIE_SECURE=false` for local HTTP. Set secure cookies and configure HTTPS when deploying behind TLS.
+- Compose connects the services on its internal network using the service names `server`, `postgres`, and `redis`. The browser opens the frontend at `localhost:3000`; its same-origin `/api` requests pass through the Next.js proxy to the backend.
+- PostgreSQL has a `pg_isready` healthcheck. The backend waits for PostgreSQL to become healthy, then its container runs `prisma migrate deploy` before starting Express.
+- Redis has a `redis-cli ping` healthcheck, but the backend does not depend on that healthcheck. Redis is only an optional leaderboard cache; Redis errors are handled as cache misses, leaving PostgreSQL authoritative.
+- The backend has a healthcheck against `GET /api/health`. The frontend waits for the backend healthcheck to pass before starting.
+- The Compose file explicitly sets `COOKIE_SECURE=false` for local HTTP in both app containers. Hosted production deployments retain secure cookies by default when `COOKIE_SECURE` is unset and `NODE_ENV=production`; use HTTPS and secure cookies in production.
 - Do not commit `.env.docker` or production secrets.
+
+### Resume OCR in Docker
+
+Resume parsing first extracts selectable text from PDFs and uses OCR for image uploads or PDFs with insufficient extracted text. The server uses Tesseract.js with English (`eng`) trained data from the local `server/eng.traineddata` asset. The server Dockerfile copies this asset into the image at the path used by the resume service, so normal OCR operation does not need to download English language data at runtime. Resume parsing and OCR remain available in the Docker build.
 
 ## Run locally for development
 
 ### Prerequisites
 
 - Node.js 24 (the version used by the GitHub Actions workflow) and npm.
-- A running PostgreSQL database.
+- A local PostgreSQL database. The deployed production database is Supabase PostgreSQL; for local development, point `DATABASE_URL` at a separate local database.
 - A running Redis instance is optional; without it, leaderboard reads use PostgreSQL.
 - An AI provider API key for live AI turns and resume interviews.
 
@@ -225,7 +250,7 @@ From the repository root, install dependencies:
 npm run install:all
 ```
 
-Create `server/.env` with at least the database connection and a strong JWT secret. For example:
+Create `server/.env` with a local database connection and a strong JWT secret. Do not use the production Supabase URL for local development. For example:
 
 ```dotenv
 NODE_ENV=development
@@ -359,15 +384,20 @@ The suite covers interview state and strategy, prompt building, resume processin
 ```text
 .
 ├── client/                   # Next.js UI and API proxy
+│   ├── Dockerfile            # Frontend container build
+│   ├── .dockerignore         # Excludes local/development files from build context
 │   ├── app/                  # Pages and route handlers
 │   ├── components/           # Shared UI, auth, theme, and speech components
 │   └── lib/                  # Client API and utilities
 ├── server/                   # Express API
+│   ├── Dockerfile            # Backend container build and migration startup
+│   ├── .dockerignore         # Excludes local environment/development files from build context
 │   ├── src/controllers/      # HTTP request handlers
 │   ├── src/routes/           # API route definitions
 │   ├── src/services/         # Interview, AI, resume, and analytics logic
 │   └── prisma/               # Database schema and migrations
 ├── docs/screenshorts/        # README screenshots and diagrams
 ├── .github/workflows/        # GitHub Actions CI
-└── compose.yaml              # Local multi-service Docker setup
+├── .env.docker.example       # Safe template for local Compose configuration
+└── compose.yaml              # Local frontend, backend, PostgreSQL, and Redis services
 ```
